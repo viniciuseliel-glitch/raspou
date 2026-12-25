@@ -2,7 +2,7 @@
    fala por WebRTC com a ponte do minipc. Os dois caminhos se refazem sozinhos depois de uma queda. */
 const SINAL = document.querySelector('meta[name=ponte]')?.content || '', LOCAL = SINAL.startsWith('ws:');
 export const remoto = !!SINAL, PAGINA = 'https://viniciuseliel-glitch.github.io/raspou/';
-const ICE = LOCAL ? [] : [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}, {urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp'}];
+const ICE = LOCAL ? [] : [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
 const ler = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, por = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* navegação privada */ } };
 const acaso = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''), espera = ms => new Promise(r => setTimeout(r, ms));
 const queda = (t = 'Sem conexão. Confira a internet e tente de novo.') => Object.assign(new Error(t), {rede: true});
@@ -23,14 +23,14 @@ async function discar() {
   const cid = 'dc_' + acaso(), ws = new WebSocket(`${SINAL}/peerjs?key=peerjs&id=r${acaso()}&token=${acaso()}&version=1.5.4`), pc = new RTCPeerConnection({iceServers: ICE}), dc = pc.createDataChannel(cid); dc.pc = pc;
   return new Promise((ok, no) => {
     let fim = false, ofereci = false, ouvi = false; const minhas = [], dele = [], dizer = (type, x) => { if (ws.readyState === 1) ws.send(JSON.stringify({type, dst: alvo, payload: {...x, type: 'data', connectionId: cid}})); };
-    const falhou = e => { if (fim) return; fim = true; clearTimeout(t); ws.close(); pc.close(); no(e); }, t = setTimeout(() => falhou(queda()), 12000);
+    const falhou = e => { if (fim) return; fim = true; clearTimeout(t); ws.close(); pc.close(); no(e); }, ausente = () => queda('O servidor do jogo não respondeu. Se o gerente trocou o link, peça o novo.'), t = setTimeout(() => falhou(ofereci ? ausente() : queda()), 12000);
     const rota = c => pc.addIceCandidate(c).catch(() => 0);
     ws.onerror = ws.onclose = () => { if (!ouvi) falhou(queda()); };
     ws.onmessage = async ev => { try { const m = JSON.parse(ev.data);
       if (m.type === 'OPEN') { await pc.setLocalDescription(await pc.createOffer()); dizer('OFFER', {sdp: {type: 'offer', sdp: pc.localDescription.sdp}, label: cid, serialization: 'raw', reliable: true}); ofereci = true; minhas.splice(0).forEach(c => dizer('CANDIDATE', {candidate: c})); }
       else if (m.type === 'ANSWER' && m.payload.connectionId === cid) { await pc.setRemoteDescription(m.payload.sdp); ouvi = true; dele.splice(0).forEach(rota); }
       else if (m.type === 'CANDIDATE' && m.payload.connectionId === cid) ouvi ? rota(m.payload.candidate) : dele.push(m.payload.candidate);
-      else if (m.type === 'EXPIRE' && !ouvi) falhou(Object.assign(queda('O servidor do jogo não respondeu.'), {ausente: true}));
+      else if (m.type === 'EXPIRE' && !ouvi) falhou(ausente());
     } catch { falhou(queda()); } };
     pc.onicecandidate = e => { if (!e.candidate) return; const c = e.candidate.toJSON(); ofereci ? dizer('CANDIDATE', {candidate: c}) : minhas.push(c); };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) { falhou(queda()); derrubar(dc); } };

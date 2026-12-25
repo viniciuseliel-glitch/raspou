@@ -1,5 +1,5 @@
-import {$, html, icone, TEMAS, vars, vestir, valor, api, parado, ICONES} from './comum.js?v=bcbad6b320';
-import * as som from './som.js?v=bcbad6b320'; import * as fx from './efeitos.js?v=bcbad6b320';
+import {$, html, icone, TEMAS, vars, vestir, valor, api, parado, ICONES} from './comum.js?v=daf739fe90';
+import * as som from './som.js?v=daf739fe90'; import * as fx from './efeitos.js?v=daf739fe90';
 
 /** Folha metálica raspável. Guarda por pontos o que já saiu, sem ler pixels de volta. */
 export class Folha {

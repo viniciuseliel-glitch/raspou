@@ -1,5 +1,5 @@
-import {$, html, icone, traco, cartela, participantes, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=bcbad6b320';
-import {convite, usarLink} from './rede.js?v=bcbad6b320'; import * as som from './som.js?v=bcbad6b320'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=bcbad6b320';
+import {$, html, icone, traco, cartela, participantes, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=daf739fe90';
+import {convite, usarLink} from './rede.js?v=daf739fe90'; import * as som from './som.js?v=daf739fe90'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=daf739fe90';
 
 const jogo = (E, id) => E.jogos.find(j => j.id === id) || {nome: '?', tema: 'ouro', premios: []};
 const amostra = j => html`<i class="amostra" data-tema="${j.tema}" style="${vars(j.tema)}">${j.premios[0] ? icone(j.premios[0].icone, 34) : ''}</i>`;

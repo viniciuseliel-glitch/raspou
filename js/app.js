@@ -1,6 +1,6 @@
-import {$, html, api, icone, traco, cartela, cartelaTorneio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=bcbad6b320';
-import {remoto, temLink, chaveDe, usarLink, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=bcbad6b320';
-import * as som from './som.js?v=bcbad6b320'; import * as fx from './efeitos.js?v=bcbad6b320'; import {mesa, Folha} from './raspar.js?v=bcbad6b320'; import * as ger from './gerente.js?v=bcbad6b320';
+import {$, html, api, icone, traco, cartela, cartelaTorneio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=daf739fe90';
+import {remoto, temLink, chaveDe, usarLink, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=daf739fe90';
+import * as som from './som.js?v=daf739fe90'; import * as fx from './efeitos.js?v=daf739fe90'; import {mesa, Folha} from './raspar.js?v=daf739fe90'; import * as ger from './gerente.js?v=daf739fe90';
 
 const app = $('#app'), camadas = $('#camadas'); let E = null, aba = 'banca', ligado = false, versao = '', saindo = false, ocupado = false, instalar = null;
 const noApp = /RaspouApp/.test(navigator.userAgent), instalado = noApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
