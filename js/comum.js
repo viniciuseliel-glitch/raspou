@@ -63,9 +63,11 @@ export function cartela(j, rodape = '') {
     ${rodape}</div></div>`;
 }
 
+/** O prêmio no meio de uma frase: "vale o total de R$ 30,00", "leva Jogo de copos". */
+export const oPremio = t => t.premio_total ? t.premio.replace(/^Total/, 'o total') : t.premio;
 /** Cartela de um torneio de eliminação e a lista de quem está dentro ou saiu. */
-export const cartelaTorneio = (t, dizer) => cartela({nome: t.nome, tema: t.tema, frase: `Vale: ${t.premio}`, premios: [{icone: t.icone, grande: 1}]}, html`<div class="rodape"><span class="preco">${t.rodada ? `Rodada ${t.rodada}` : 'Em breve'}</span><span>${dizer}</span></div>`);
+export const cartelaTorneio = (t, dizer) => cartela({nome: t.nome, tema: t.tema, frase: t.premio_total ? `Vale ${oPremio(t)}` : `Vale: ${t.premio}`, premios: [{icone: t.icone, grande: 1}]}, html`<div class="rodape"><span class="preco">${t.rodada ? `Rodada ${t.rodada}` : 'Em breve'}</span><span>${dizer}</span></div>`);
 const SITUACAO = {venceu: 'Ganhou', raspar: 'Falta raspar', passou: 'Passou', espera: 'Dentro', saiu: 'Saiu'};
 export const participantes = t => html`<div class="gente">${t.participantes.map(p => html`<span class="${p.situacao}"><b>${p.nome}</b><small>${SITUACAO[p.situacao]}${p.situacao === 'saiu' ? `, ${p.lugar}º lugar` : ''}</small></span>`)}</div>`;
 
-export {api} from './rede.js?v=2bd24eef88';
+export {api} from './rede.js?v=4cd7a231bb';

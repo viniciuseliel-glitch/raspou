@@ -1,6 +1,6 @@
-import {$, html, api, icone, traco, cartela, cartelaTorneio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=2bd24eef88';
-import {remoto, temLink, chaveDe, usarLink, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=2bd24eef88';
-import * as som from './som.js?v=2bd24eef88'; import * as fx from './efeitos.js?v=2bd24eef88'; import {mesa, Folha} from './raspar.js?v=2bd24eef88'; import * as ger from './gerente.js?v=2bd24eef88';
+import {$, html, api, icone, traco, cartela, cartelaTorneio, oPremio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=4cd7a231bb';
+import {remoto, chaveDe, usarLink, mostrarLink, confirmarLink, outroLink, usarEpoca, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=4cd7a231bb';
+import * as som from './som.js?v=4cd7a231bb'; import * as fx from './efeitos.js?v=4cd7a231bb'; import {mesa, Folha} from './raspar.js?v=4cd7a231bb'; import * as ger from './gerente.js?v=4cd7a231bb';
 
 const app = $('#app'), camadas = $('#camadas'); let E = null, aba = 'banca', ligado = false, versao = '', saindo = false, ocupado = false, instalar = null;
 const noApp = /RaspouApp/.test(navigator.userAgent), instalado = noApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -11,7 +11,8 @@ export function recado(t, ruim) { const d = document.createElement('div'); d.cla
 const pilha = []; let sentinela = false, recuando = false;
 export function camada(corpo, tipo = 'folha', rotulo = '') {
   const antes = document.activeElement, el = document.createElement('div'); el.className = 'camada ' + tipo; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); if (rotulo) el.setAttribute('aria-label', rotulo);
-  el.innerHTML = tipo === 'folha' ? html`<div class="veu" data-fechar></div><div class="painel"><button class="redondo fechar" data-fechar aria-label="Fechar">✕</button>${corpo}</div>` : corpo;
+  el.innerHTML = tipo === 'folha' ? html`<div class="veu" data-fechar></div><div class="painel"><div class="alto"><button class="redondo fechar" data-fechar aria-label="Fechar">✕</button></div>${corpo}</div>` : corpo;
+  $('.painel', el)?.addEventListener('scroll', e => e.target.classList.toggle('rolou', e.target.scrollTop > 6), {passive: true}); // ao rolar, o texto passa por trás de uma faixa, não do ✕
   el.tabIndex = -1; camadas.append(el); vestir(el); app.inert = true; pilha.at(-1) && (pilha.at(-1).inert = true); pilha.push(el); if (!sentinela) { history.pushState(1, ''); sentinela = true; }
   el.fechar = () => { const i = pilha.indexOf(el); if (i < 0) return; pilha.splice(i, 1); el.inert = true; el.classList.add('saindo'); setTimeout(() => el.remove(), parado() ? 0 : 230); if (pilha.length) pilha.at(-1).inert = false; else { app.inert = false; if (sentinela && !recuando) { recuando = true; history.back(); } } el.aoFechar?.(); antes?.focus?.({preventScroll: true}); };
   if (tipo === 'folha') el.addEventListener('click', e => { if (e.target.closest('[data-fechar]')) { som.tocar('toque'); el.fechar(); } });
@@ -31,7 +32,7 @@ export function perguntar(titulo, texto, sim, perigo) {
 export async function fazer(rota, dados, botao) {
   if (ocupado) return null; ocupado = true; if (botao) { botao.disabled = true; botao.classList.add('espera'); }
   try { return await api(rota, dados); }
-  catch (e) { recado(e.message, true); if (e.codigo === 401 && E?.papel) carregar(); return null; }
+  catch (e) { recado(e.message, true); if ((e.codigo === 401 || e.codigo === 409) && E?.papel) carregar(); return null; }
   finally { ocupado = false; if (botao) { botao.disabled = false; botao.classList.remove('espera'); } }
 }
 
@@ -43,12 +44,13 @@ export function carregar() {
 }
 function receber(n) {
   if (versao && n.v !== versao && !pilha.length && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return location.reload(); // o jogo foi atualizado
+  if (!n.papel) { if (n.link) confirmarLink(); else if (outroLink(true)) { denovo = true; return; } } // o convite do endereço venceu: tenta o guardado
   const a = E; E = n; versao ||= n.v; clearTimeout(foraT);
   if (!n.papel) {
     calar(); ligado = false; situacao(true); if (a?.papel === 'espera' && !saindo) recado('O gerente não autorizou este aparelho.', true); saindo = false;
     if (!a || a.papel || !$('.entrada')) { while (pilha.length) pilha.at(-1).fechar(); aba = 'banca'; n.link ? entrada() : telaLink(); } return;
   }
-  if (n.papel === 'gerente' && n.link) usarLink(n.link);
+  usarEpoca(n.zerado); if (n.papel === 'gerente' && n.link) usarLink(n.link, true);
   if (!ligado) { ligado = true; ouvir(() => carregar(), situacao); }
   if (n.papel === 'espera') { if (a?.papel !== 'espera') { while (pilha.length) pilha.at(-1).fechar(); telaEspera(); } return; }
   if (a?.papel === 'espera') { som.tocar('chegou'); recado('Aparelho autorizado. Bom jogo!'); }
@@ -113,6 +115,8 @@ let redeT = 0; function situacao(ok) { clearTimeout(redeT); if (ok) $('#rede').h
 document.addEventListener('visibilitychange', () => { informar(); if (!document.hidden && E?.papel) carregar(); });
 
 /* ---------- antes de entrar: sem servidor, sem link, esperando autorização ---------- */
+/** Depois de 4 s, diz que ainda está procurando: parado, parece travado. */
+function abrindo() { clearTimeout(abrindo.t); abrindo.t = setTimeout(() => { const p = $('.carregando p', app); if (p) p.textContent = 'Procurando o servidor…'; }, 4000); }
 let foraT = 0;
 const moldura = c => { app.className = 'entrada'; app.innerHTML = html`<div class="raios"></div><div class="marca"><h1>Raspou!</h1></div><div class="ficha-login">${c}</div>`; };
 function telaFora(e) {
@@ -122,7 +126,7 @@ function telaFora(e) {
 function telaLink(aviso) {
   clearTimeout(foraT);
   moldura(html`<h2>Entre pelo convite</h2><p>${aviso || 'Abra o link que o gerente mandou, ou cole ele aqui.'}</p><form novalidate>${campo('link', 'Link do convite', attr('autocomplete="off" autocapitalize="none" spellcheck="false"'))}<p class="erro" role="alert"></p><button class="btn">Continuar</button></form>${remoto ? '' : html`<button class="link" data-ac="sou_gerente">Sou o gerente</button>`}`);
-  $('form', app).onsubmit = e => { e.preventDefault(); const k = chaveDe(e.target.link.value); if (!k) { $('.erro', app).textContent = 'Esse não é o link do convite. Copie ele inteiro.'; return; } usarLink(k); E = null; app.innerHTML = html`<p class="carregando">Abrindo a banca…</p>`; carregar(); };
+  $('form', app).onsubmit = e => { e.preventDefault(); const k = chaveDe(e.target.link.value); if (!k) { $('.erro', app).textContent = 'Esse não é o link do convite. Copie ele inteiro.'; return; } usarLink(k); E = null; app.className = ''; app.innerHTML = html`<div class="carregando"><i class="relogio"></i><p role="status">Abrindo a banca…</p></div>`; abrindo(); carregar(); };
 }
 function telaEspera() { moldura(html`<h2>Quase lá, ${E.eu.nome}</h2><i class="relogio"></i><p>O gerente precisa autorizar este aparelho. Assim que ele autorizar, o jogo abre sozinho aqui.</p><button class="link" data-ac="sair">Sair</button>`); }
 
@@ -137,7 +141,7 @@ function entrada(novo = false) {
     ${campo('senha', novo ? 'Senha (6 ou mais caracteres)' : 'Senha', attr(`type="password" autocomplete="${novo ? 'new' : 'current'}-password" maxlength="100" enterkeyhint="go"`))}
     <p class="erro" role="alert"></p><button class="btn">${novo ? 'Criar e entrar' : 'Entrar'}</button>
     ${novo || E?.cadastro !== false ? html`<button type="button" class="link" data-ac="trocar">${novo ? 'Já tenho conta' : 'Criar minha conta'}</button>` : html`<p class="nota">Para criar uma conta, fale com o gerente.</p>`}</form>
-    ${ios && !instalado ? html`<p class="nota">No iPhone, instale antes de criar a conta: o aplicativo conta como outro aparelho.</p>` : ''}${instalado ? '' : html`<button class="link instalar" data-ac="instalar">${traco('baixar')} Instalar no celular</button>`}`;
+    ${ios && !instalado ? html`<p class="nota">Instale antes de criar a conta.</p>` : ''}${instalado ? '' : html`<button class="link instalar" data-ac="instalar">${traco('baixar')} Instalar no celular</button>`}`;
   app.querySelector('[data-ac=trocar]')?.addEventListener('click', () => { som.tocar('toque'); entrada(!novo); });
   $('form', app).onsubmit = async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)), b = $('.btn', e.target); $('.erro', app).textContent = ''; b.disabled = true; som.acordar();
@@ -180,7 +184,7 @@ const bilheteTorneio = t => html`<button class="oferta ${t.eu.situacao === 'saiu
 const emCartaz = () => E.torneios.filter(t => t.estado === 'aberto' || t.ficha || Date.now() / 1000 - t.fim < 86400);
 function verTorneio(id) {
   const t = E.torneios.find(x => x.id === id); if (!t) return;
-  camada(html`${cartelaTorneio(t, dizer(t))}${t.entrada ? html`<p class="nota">Entrada de ${valor(t.entrada)} por pessoa, ${t.direto ? 'paga direto a quem ganhar' : 'paga ao gerente'}.</p>` : ''}<h3>Quem está jogando</h3>${participantes(t)}<p class="nota">A cada rodada todos raspam um cartão e um deles elimina. Quem achar três símbolos iguais passa. O último que ficar leva ${t.premio}.</p>`, 'folha', t.nome);
+  camada(html`${cartelaTorneio(t, dizer(t))}${t.entrada ? html`<p class="nota">Entrada de ${valor(t.entrada)} por pessoa, ${t.direto ? 'paga direto a quem ganhar' : 'paga ao gerente'}.</p>` : ''}<h3>Quem está jogando</h3>${participantes(t)}<p class="nota">A cada rodada todos raspam um cartão e um deles elimina. Quem achar três símbolos iguais passa. O último que ficar leva ${oPremio(t)}.</p>`, 'folha', t.nome);
 }
 function rodadaNova(t) {
   if (pilha.some(e => e.classList.contains('cheia'))) return recado(`${t.nome}: a rodada ${t.rodada} foi liberada!`);
@@ -216,9 +220,9 @@ const telas = {
     const l = c => html`<div class="linha premio ${c.entregue ? 'feito' : ''}">${icone(c.premio.icone, 56)}<div><b>${c.premio.nome}</b><small>${E.todos_jogos[c.jogo].nome}, cartão nº ${String(c.id).padStart(5, '0')}</small><small>${c.entregue ? 'Entregue ' + quando(c.entregue) : 'Ganho ' + quando(c.raspado)}</small></div></div>`;
     const lt = t => html`<div class="linha premio ${t.entregue ? 'feito' : ''}">${icone(t.icone, 56)}<div><b>${t.premio}</b><small>${t.nome}, 1º de ${t.total}</small><small>${t.entregue ? 'Entregue ' + quando(t.entregue) : 'Ganho ' + quando(t.fim)}</small></div></div>`, ta = tr.filter(t => !t.entregue), te = tr.filter(t => t.entregue);
     return html`${a.length + ta.length ? html`<h1>Para receber</h1><p class="nota">Mostre esta tela ao gerente para retirar.</p>${ta.map(lt)}${a.map(l)}` : html`<h1>Prêmios</h1>`}${e.length + te.length ? html`<h2>Já recebidos</h2>${te.map(lt)}${e.map(l)}` : ''}${sem ? html`<p class="nota">${plural(sem, 'cartão raspado sem prêmio', 'cartões raspados sem prêmio')}.</p>` : ''}`; },
-  conta: () => html`<h1>${E.eu.nome}</h1><p class="nota">Usuário: ${E.eu.login}</p>${sons()}${instalado ? '' : html`<button class="linha acao" data-ac="instalar">${traco('baixar')}<div><b>Instalar no celular</b><small>Abre em tela cheia, com ícone próprio</small></div></button>`}
+  conta: () => html`<h1>${E.eu.nome}</h1><p class="nota">Usuário: ${E.eu.login}</p>
+    ${E.contas.length ? html`<h2>Suas contas</h2>${E.contas.map(c => { const devo = c.de === E.eu.id, ger = !(devo ? c.para : c.de); return html`<div class="linha fina"><div><b>${devo ? c.pago ? 'Você pagou' : 'Você deve' : c.pago ? 'Você recebeu' : 'Você recebe'} ${ger ? devo ? 'ao gerente' : 'do gerente' : `${devo ? 'para' : 'de'} ${devo ? c.para_nome : c.de_nome}`}</b><small>${c.motivo}</small></div><span class="selo ${c.pago ? 'liberado' : devo ? 'recusado' : 'pendente'}">${valor(c.valor)}</span></div>`; })}<h2>Este celular</h2>` : ''}${sons()}${instalado ? '' : html`<button class="linha acao" data-ac="instalar">${traco('baixar')}<div><b>Instalar no celular</b><small>Abre em tela cheia, com ícone próprio</small></div></button>`}
     <button class="linha acao" data-ac="senha">${traco('ajuste')}<div><b>Trocar senha</b></div></button><button class="linha acao" data-ac="sair">${traco('sair')}<div><b>Sair da conta</b></div></button>
-    ${E.contas.length ? html`<h2>Suas contas</h2>${E.contas.map(c => { const devo = c.de === E.eu.id; return html`<div class="linha fina"><div><b>${devo ? c.pago ? 'Você pagou para' : 'Você deve para' : c.pago ? 'Você recebeu de' : 'Você recebe de'} ${devo ? c.para_nome : c.de_nome}</b><small>${c.motivo}</small></div><span class="selo ${c.pago ? 'liberado' : devo ? 'recusado' : 'pendente'}">${valor(c.valor)}</span></div>`; })}` : ''}
     ${E.pedidos.length ? html`<h2>Seus pedidos</h2>${E.pedidos.map(p => html`<div class="linha fina"><div><b>${p.qtd}× ${E.todos_jogos[p.jogo].nome}</b><small>${quando(p.criado)}</small></div><span class="selo ${p.estado}">${p.presente ? 'Presente' : {pendente: 'Esperando', liberado: 'Liberado', recusado: 'Não liberado', cancelado: 'Cancelado'}[p.estado]}</span></div>`)}` : ''}`
 };
 export const sons = () => html`<label class="linha acao">${traco('som')}<div><b>Sons e vibração</b></div><input type="checkbox" role="switch" data-som="som" ${som.pref.som ? attr('checked') : ''}></label>
@@ -226,14 +230,16 @@ export const sons = () => html`<label class="linha acao">${traco('som')}<div><b>
 
 function comprar(id) {
   const j = E.jogos.find(x => x.id === id); if (!j) return; const resta = j.por_pessoa ? Math.max(0, j.por_pessoa - j.meus) : Infinity, max = Math.min(j.limite, j.livres, resta); let q = 1;
-  const el = camada(html`${cartela(j)}<div class="premiacao"><h3>Prêmios nesta cartela</h3>${j.premios.map(p => html`<div class="${p.restam ? '' : 'acabou'}">${icone(p.icone, 40)}<b>${p.nome}</b><span>${p.restam ? p.bolo ? html`${valor(j.recolhido)} até agora` : html`${p.restam} de ${p.qtd}` : 'já saiu'}</span></div>`)}
+  const el = camada(html`${cartela(j)}<div class="premiacao"><h3>Prêmios nesta cartela</h3>${j.premios.map(p => html`<div class="${p.restam ? '' : 'acabou'}">${icone(p.icone, 40)}<b>${p.nome}</b><span>${p.restam ? p.bolo ? html`${valor(j.recolhido)}<small>até agora</small>` : html`${p.restam} de ${p.qtd}` : 'já saiu'}</span></div>`)}
     <p class="nota">${j.total.toLocaleString('pt-BR')} cartões no lote, ${j.raspados.toLocaleString('pt-BR')} já raspados. Os números acima são os prêmios que ainda não apareceram.</p></div>
     ${max > 0 ? html`<div class="compra"><div class="conta-qtd"><button class="redondo" data-m="-1" aria-label="Menos um">${traco('menos')}</button><output aria-live="polite">1</output><button class="redondo" data-m="1" aria-label="Mais um">${traco('mais')}</button></div><button class="btn" data-pedir></button></div>${E.aviso ? html`<p class="nota">${E.aviso}</p>` : ''}${j.por_pessoa ? html`<p class="nota">Limite de ${plural(j.por_pessoa, 'cartão', 'cartões')} por pessoa${j.meus ? `, você já pediu ${j.meus}` : ''}.</p>` : ''}<p class="nota">O gerente libera os cartões e anota o pagamento.</p>` : html`<p class="nota forte">${j.livres > 0 ? `Você já pegou o limite de ${j.por_pessoa} por pessoa.` : 'Esta cartela esgotou.'}</p>`}`, 'folha', j.nome);
   if (max <= 0) return;
   const pinta = () => { $('output', el).textContent = q; $('[data-pedir]', el).textContent = `Pedir por ${real(j.preco * q)}`; if (!j.preco) $('[data-pedir]', el).textContent = 'Pedir grátis'; $('[data-m="-1"]', el).disabled = q <= 1; $('[data-m="1"]', el).disabled = q >= max; }; pinta();
   el.addEventListener('click', async e => {
     const m = e.target.closest('[data-m]'); if (m) { q = Math.max(1, Math.min(max, q + +m.dataset.m)); som.tocar('mudou'); return pinta(); }
-    const b = e.target.closest('[data-pedir]'); if (b && await fazer('pedir', {jogo: id, qtd: q}, b)) { som.tocar('pedido'); el.fechar(); recado('Pedido enviado ao gerente.'); await carregar(); ir('banca'); }
+    const b = e.target.closest('[data-pedir]'); if (!b) return;
+    if (await fazer('pedir', {jogo: id, qtd: q, preco: j.preco}, b)) { som.tocar('pedido'); el.fechar(); recado('Pedido enviado ao gerente.'); await carregar(); return ir('banca'); }
+    await carregar(); const n = E?.jogos?.find(x => x.id === id); if (el.isConnected && n && n.preco !== j.preco) { el.fechar(); comprar(id); } // mostra o preço novo
   });
 }
 let avisoChegada = null;
@@ -261,7 +267,7 @@ export function trocarSenha(rota, minimo) {
 async function pedirInstalacao() {
   if (instalar) { const i = instalar; instalar = null; i.prompt(); return; }
   if (remoto && android) return camada(html`<h2>Instalar no Android</h2><ol class="passos"><li>Abra o link do convite no <b>Chrome</b>.</li><li>Toque nos <b>três pontinhos</b>, no alto.</li><li>Escolha <b>Adicionar à tela inicial</b> e depois <b>Instalar</b>.</li></ol>`, 'folha', 'Instalar');
-  camada(remoto && ios ? html`<h2>Instalar no iPhone</h2><ol class="passos"><li>Abra esta página no <b>Safari</b>.</li><li>Toque no botão <b>Compartilhar</b>.</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li></ol>` : html`<h2>Instalar no celular</h2>${E?.papel === 'gerente' ? html`<p>Abra este link no celular:</p><p class="endereco">${convite(E.link)}</p>` : html`<p>Abra no celular o link do convite que o gerente mandou.</p>`}`, 'folha', 'Instalar');
+  camada(remoto && ios ? html`<h2>Instalar no iPhone</h2><ol class="passos"><li>Abra esta página no <b>Safari</b>.</li><li>Toque no botão <b>Compartilhar</b>.</li><li>Escolha <b>Adicionar à Tela de Início</b>.</li></ol><p class="nota">Crie a conta já pelo ícone: no iPhone, o aplicativo conta como outro aparelho.</p>` : html`<h2>Instalar no celular</h2>${E?.papel === 'gerente' ? html`<p>Abra este link no celular:</p><p class="endereco">${convite(E.link)}</p>` : html`<p>Abra no celular o link do convite que o gerente mandou.</p>`}`, 'folha', 'Instalar');
 }
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; });
 
@@ -282,5 +288,5 @@ app.addEventListener('change', e => { if (e.target.name === 'conduzir') return g
 document.addEventListener('pointerdown', () => { if (E?.papel) som.acordar(); }, {passive: true});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => 0);
 if (ios) $('link[rel=manifest]')?.remove(); // sem ele, o ícone do iPhone guarda o endereço inteiro, com a chave do convite
-if (temLink()) usarLink(chaveDe(location.hash) || localStorage.getItem('raspou-link') || '');
+mostrarLink(); abrindo();
 carregar();

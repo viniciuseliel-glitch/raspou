@@ -1,6 +1,6 @@
 /* Caminho até o servidor. No Wi-Fi de casa a página fala direto com ele; na página do GitHub,
    fala por WebRTC com a ponte do minipc. Os dois caminhos se refazem sozinhos depois de uma queda. */
-const SINAL = document.querySelector('meta[name=ponte]')?.content || '', LOCAL = SINAL.startsWith('ws:');
+const SINAL = document.querySelector('meta[name=ponte]')?.content || '', CHAVE = document.querySelector('meta[name=ponte-chave]')?.content || '', LOCAL = SINAL.startsWith('ws:');
 export const remoto = !!SINAL, PAGINA = 'https://viniciuseliel-glitch.github.io/raspou/';
 const ICE = LOCAL ? [] : [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
 const ler = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, por = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* navegação privada */ } };
@@ -9,21 +9,41 @@ const queda = (t = 'Sem conexão. Confira a internet e tente de novo.') => Objec
 
 /* ---------- o link ---------- */
 export const chaveDe = t => /(?:^|[#&]k=)([\w-]{16,64})\s*$/.exec(t.trim())?.[1] || '';
-let link = chaveDe(location.hash) || ler('raspou-link'), sessao = remoto ? ler('raspou-sessao') : '';
-export const temLink = () => !!link;
-/** Guarda a chave e a deixa no endereço: no iPhone, é o endereço que vai para a Tela de Início. */
-export function usarLink(k) { const mudou = k !== link; link = k; por('raspou-link', k); if (k && location.hash !== '#k=' + k) history.replaceState(history.state, '', '#k=' + k); if (mudou && canal) derrubar(canal); }
-addEventListener('hashchange', () => { const k = chaveDe(location.hash); if (k && k !== link) { por('raspou-link', k); location.reload(); } });
+/* Pode haver duas chaves: a do endereço e a guardada. Só a que o servidor aceita fica guardada; as outras viram velhas e são tentadas
+   por último, porque o ícone do iPhone abre para sempre o endereço do primeiro convite. */
+let guardada = ler('raspou-link'), sessao = remoto ? ler('raspou-sessao') : ''; const unicas = l => [...new Set(l.filter(Boolean))], velhas = () => ler('raspou-velhas').split(' ');
+let opcoes = unicas([chaveDe(location.hash), guardada]); if (velhas().includes(opcoes[0])) opcoes.reverse();
+let link = opcoes[0] || '';
+/** Deixa a chave no endereço: no iPhone, é o endereço que vai para a Tela de Início. */
+export function mostrarLink() { if (link && location.hash !== '#k=' + link) history.replaceState(history.state, '', '#k=' + link); }
+/** O servidor aceitou a chave em uso. */
+export function confirmarLink() {
+  if (!link || guardada === link && opcoes.length < 2) return;
+  por('raspou-velhas', unicas([...velhas(), guardada, ...opcoes]).filter(k => k !== link).slice(-6).join(' ')); opcoes = [link]; por('raspou-link', guardada = link); mostrarLink();
+}
+/** A chave em uso não serviu. Passa para a outra, se houver; 'morta' não é mais tentada. */
+export function outroLink(morta) { if (opcoes.length < 2) return false; const k = opcoes.shift(); if (!morta) opcoes.push(k); link = opcoes[0]; mostrarLink(); return true; }
+/** Passa a usar esta chave. 'certa': veio do próprio servidor. */
+export function usarLink(k, certa) { const era = link; opcoes = unicas([k, certa ? era : guardada]); link = k; certa ? confirmarLink() : mostrarLink(); if (k !== era && canal) derrubar(canal); }
+addEventListener('hashchange', () => { const k = chaveDe(location.hash); if (k && k !== link) location.reload(); });
 
 /* ---------- ponte ---------- */
-let canal = null, abrindo = null, seq = 0, ping = 0; const pedidos = new Map();
+let canal = null, abrindo = null, seq = 0, ping = 0; const pedidos = new Map(), bytes = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+/** Impressão digital da ligação cifrada. Tem de ser uma só: duas poderiam esconder a de outra pessoa. */
+const digital = s => { const d = [...new Set([...s.matchAll(/^a=fingerprint:(\S+)\s+(\S+)/gim)].map(x => (x[1] + ' ' + x[2]).toLowerCase()))]; return d.length === 1 ? d[0] : ''; };
+/** Só a ponte verdadeira assina esta ligação. Quem ocupar o endereço dela não recebe convite nem senha. */
+async function verdadeira(pc, cid, assinatura) {
+  const eu = digital(pc.localDescription.sdp), ela = digital(pc.remoteDescription.sdp); if (!eu || !ela) return false;
+  const k = await crypto.subtle.importKey('spki', bytes(CHAVE), {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+  return crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, k, bytes(assinatura), new TextEncoder().encode(`raspou|${cid}|${eu}|${ela}`));
+}
 async function discar() {
-  if (!link) throw Object.assign(new Error('Abra o jogo pelo link que o gerente mandou.'), {link: true});
+  if (!link) throw Object.assign(new Error('Abra o link que o gerente mandou, ou cole ele aqui.'), {link: true});
   const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('raspou:' + link)), alvo = 'raspou-' + [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join('');
   const cid = 'dc_' + acaso(), ws = new WebSocket(`${SINAL}/peerjs?key=peerjs&id=r${acaso()}&token=${acaso()}&version=1.5.4`), pc = new RTCPeerConnection({iceServers: ICE}), dc = pc.createDataChannel(cid); dc.pc = pc;
   return new Promise((ok, no) => {
-    let fim = false, ofereci = false, ouvi = false; const minhas = [], dele = [], dizer = (type, x) => { if (ws.readyState === 1) ws.send(JSON.stringify({type, dst: alvo, payload: {...x, type: 'data', connectionId: cid}})); };
-    const falhou = e => { if (fim) return; fim = true; clearTimeout(t); ws.close(); pc.close(); no(e); }, ausente = () => queda('O servidor do jogo não respondeu. Se o gerente trocou o link, peça o novo.'), t = setTimeout(() => falhou(ofereci ? ausente() : queda()), 12000);
+    let fim = false, ofereci = false, ouvi = false, certa = false; const minhas = [], dele = [], dizer = (type, x) => { if (ws.readyState === 1) ws.send(JSON.stringify({type, dst: alvo, payload: {...x, type: 'data', connectionId: cid}})); };
+    const falhou = e => { if (fim) return; fim = true; clearTimeout(t); ws.close(); pc.close(); no(e); }, ausente = () => Object.assign(queda('O servidor do jogo não respondeu. Se o gerente trocou o link, peça o novo.'), {outro: true}), t = setTimeout(() => falhou(ofereci ? ausente() : queda()), 12000);
     const rota = c => pc.addIceCandidate(c).catch(() => 0);
     ws.onerror = ws.onclose = () => { if (!ouvi) falhou(queda()); };
     ws.onmessage = async ev => { try { const m = JSON.parse(ev.data);
@@ -34,13 +54,16 @@ async function discar() {
     } catch { falhou(queda()); } };
     pc.onicecandidate = e => { if (!e.candidate) return; const c = e.candidate.toJSON(); ofereci ? dizer('CANDIDATE', {candidate: c}) : minhas.push(c); };
     pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) { falhou(queda()); derrubar(dc); } };
-    dc.onopen = () => dc.send(JSON.stringify({k: link})); dc.onclose = () => { falhou(queda()); derrubar(dc); };
-    dc.onmessage = ev => { const m = JSON.parse(ev.data); if (fim) return chegou(m);
-      if (m.nao) return falhou(Object.assign(new Error('Esse link não vale mais. Peça o novo ao gerente.'), {link: true}));
+    dc.onclose = () => { falhou(queda()); derrubar(dc); };
+    dc.onmessage = async ev => { const m = JSON.parse(ev.data); if (fim) return chegou(m);
+      if (m.as) { certa = await verdadeira(pc, cid, m.as).catch(() => false); return certa ? dc.send(JSON.stringify({k: link})) : falhou(Object.assign(queda('Não deu para confirmar que este é o servidor do jogo. Avise o gerente.'), {outro: true})); }
+      if (!certa) return;
+      if (m.nao) return falhou(Object.assign(new Error('Esse link não vale mais. Peça o novo ao gerente.'), {link: true, outro: true}));
       if (m.ok) { fim = true; clearTimeout(t); ws.close(); canal = dc; ping = 0; ok(dc); } };
   });
 }
-const abrir = () => canal ? Promise.resolve(canal) : abrindo ||= discar().finally(() => { abrindo = null; });
+async function ligar() { for (let n = opcoes.length; ;) try { const dc = await discar(); confirmarLink(); return dc; } catch (e) { if (!e.outro || --n < 1 || !outroLink()) throw e; } }
+const abrir = () => canal ? Promise.resolve(canal) : abrindo ||= ligar().finally(() => { abrindo = null; });
 function derrubar(dc) { if (canal !== dc) return; canal = null; try { dc.close(); dc.pc.close(); } catch { /* já caiu */ } for (const p of [...pedidos.values()]) p.no(queda()); pedidos.clear(); acordar(); }
 function chegou(m) {
   ping = 0; if (m.a) return ouvinte?.(m.a); const p = pedidos.get(m.i); if (!p) return; p.t += m.t; if (!m.f) return; pedidos.delete(m.i); p.ok(JSON.parse(p.t));
@@ -53,7 +76,7 @@ async function pelaPonte(rota, dados, vez) {
 }
 /** Pergunta se o outro lado está vivo; sem resposta, refaz a ligação. */
 function conferir(prazo = 3000) { const dc = canal; if (!dc) return; const t = ping = Date.now(); try { dc.send('{"p":1}'); } catch { return derrubar(dc); } setTimeout(() => { if (canal === dc && ping === t) derrubar(dc); }, prazo); }
-if (remoto) setInterval(() => { if (canal && !ping) conferir(9000); }, 5000);
+if (remoto) setInterval(() => { if (canal && !ping) conferir(6000); }, 4000);
 
 /* ---------- caminho direto ---------- */
 async function direto(rota, dados, vez) {
@@ -63,8 +86,11 @@ async function direto(rota, dados, vez) {
 }
 
 /* ---------- o que o jogo usa ---------- */
+/* Época que a tela conhece. Vai em cada ação: se o gerente começou do zero no meio, o servidor recusa em vez de acertar o pedido de outra pessoa. */
+let epoca; export const usarEpoca = z => { epoca = z; }, qualEpoca = () => epoca;
 /** Repete sozinho se a rede falhar. 'vez' identifica a ação: o servidor nunca a faz duas vezes. */
 export async function api(rota, dados) {
+  if (dados && epoca !== undefined && dados.zerado === undefined && !/^(entrar|cadastro|sair)$/.test(rota)) dados = {...dados, zerado: epoca};
   const vez = dados === undefined ? undefined : acaso(), ini = Date.now(); let r;
   for (let n = 1; ; n++) { try { r = await (remoto ? pelaPonte : direto)(rota, dados, vez); break; } catch (e) { if (!e.rede || n >= 4 || Date.now() - ini > 18000) throw e; await espera(600 * n); } }
   if (r.st < 200 || r.st > 299) throw Object.assign(new Error(r.d.erro || 'Algo deu errado. Tente de novo.'), {codigo: r.st});

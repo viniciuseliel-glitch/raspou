@@ -1,5 +1,5 @@
-import {$, html, icone, TEMAS, vars, vestir, valor, api, parado, ICONES} from './comum.js?v=2bd24eef88';
-import * as som from './som.js?v=2bd24eef88'; import * as fx from './efeitos.js?v=2bd24eef88';
+import {$, html, icone, TEMAS, vars, vestir, valor, api, parado, ICONES} from './comum.js?v=4cd7a231bb';
+import {qualEpoca} from './rede.js?v=4cd7a231bb'; import * as som from './som.js?v=4cd7a231bb'; import * as fx from './efeitos.js?v=4cd7a231bb';
 
 /** Folha metálica raspável. Guarda por pontos o que já saiu, sem ler pixels de volta. */
 export class Folha {
@@ -57,7 +57,7 @@ export function mesa({cartao, jogo, restam, camada, aoTerminar, rota = 'raspado'
     <div class="fim" role="status"></div></section>`, 'cheia');
   vestir(el);
   const raiz = $('.mesa', el), tela = $('canvas', el), casas = [...el.querySelectorAll('.casa')], ficha = $('.ficha', el), dica = $('.dica', el);
-  let folha, abertas = 0, vistos = {}, fim = false, tocou = false, ultimo = null, batida = 0, auto = false, tick = 0, parar = 0;
+  let folha, abertas = 0, vistos = {}, fim = false, tocou = false, ultimo = null, batida = 0, auto = false, tick = 0, parar = 0, mexeu = 0; const zerado = qualEpoca();
   som.tocar('abrir'); som.abaixar(true);
   const vivo = () => el.isConnected;
 
@@ -76,9 +76,10 @@ export function mesa({cartao, jogo, restam, camada, aoTerminar, rota = 'raspado'
     if (vistos[n] === 2) { som.tocar('par'); casas.forEach(z => { if (z.dataset.i === n && z.classList.contains('vista')) { z.classList.remove('par'); void z.offsetWidth; z.classList.add('par'); } }); }
     if (n === vence && vistos[n] === 3) return ganhou();
     if (abertas === 9) return naoFoi();
-    if (abertas >= 6 && Object.values(vistos).includes(2) && !batida) { dica.textContent = 'Falta pouco…'; som.tocar('coracao'); batida = setInterval(() => vivo() && !fim ? som.tocar('coracao') : clearInterval(batida), 820); }
+    if (abertas >= 6 && Object.values(vistos).includes(2) && !batida) { dica.textContent = 'Falta pouco…'; som.tocar('coracao'); batida = setInterval(() => { if (!vivo() || fim) return clearInterval(batida); if (Date.now() - mexeu < 6000) som.tocar('coracao'); }, 820); }
   }
   function risco(x0, y0, x1, y1, v) {
+    mexeu = Date.now();
     if (!tocou) { tocou = true; folha.x.globalCompositeOperation = 'source-over'; folha.x.drawImage(folha.base, 0, 0, folha.L, folha.A); raiz.classList.add('raspando'); }
     const novas = folha.riscar(x0, y0, x1, y1), b = tela.getBoundingClientRect(), d = Math.hypot(x1 - x0, y1 - y0), k = b.width / folha.L;
     if (d > 2 && ++tick % 2) fx.po(b.left + x1 * k, b.top + y1 * k, (x1 - x0) * 40, (y1 - y0) * 40, m.folha, 3);
@@ -105,7 +106,7 @@ export function mesa({cartao, jogo, restam, camada, aoTerminar, rota = 'raspado'
   };
 
   async function registrar() {
-    for (;;) { try { const r = await api(rota, {id: cartao.id}); aoTerminar(r.cartao); return r.cartao; } catch (e) {
+    for (;;) { try { const r = await api(rota, {id: cartao.id, zerado}); aoTerminar(r.cartao); return r.cartao; } catch (e) {
       if (!vivo()) return null; if (!e.rede && !(e.codigo >= 500)) { dica.textContent = e.message; return null; }
       dica.textContent = 'Sem conexão. Seu cartão está guardado, tentando de novo…'; await espera(2500);
     } }

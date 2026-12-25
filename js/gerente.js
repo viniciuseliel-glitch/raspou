@@ -1,5 +1,5 @@
-import {$, html, icone, traco, cartela, participantes, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=2bd24eef88';
-import {convite, usarLink} from './rede.js?v=2bd24eef88'; import * as som from './som.js?v=2bd24eef88'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=2bd24eef88';
+import {$, html, icone, traco, cartela, participantes, oPremio, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=4cd7a231bb';
+import {convite, usarLink} from './rede.js?v=4cd7a231bb'; import * as som from './som.js?v=4cd7a231bb'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=4cd7a231bb';
 
 const jogo = (E, id) => E.jogos.find(j => j.id === id) || {nome: '?', tema: 'ouro', premios: []};
 const amostra = j => html`<i class="amostra" data-tema="${j.tema}" style="${vars(j.tema)}">${j.premios[0] ? icone(j.premios[0].icone, 34) : ''}</i>`;
@@ -17,19 +17,18 @@ function celular(p) {
   if (p.situacao === 'espera') return o === 'fora' ? ['fora', 'Fora do jogo', 1] : ['certo', 'Jogo aberto', 4];
   return o === 'certo' ? ['certo', p.onde.casas ? `Raspando, ${p.onde.casas} de 9` : 'Na tela certa', 4] : o === 'fora' ? ['fora', 'Fora do jogo', 1] : ['errado', `Está ${TELA[p.onde.tela]}`, 2];
 }
-function controle(t, E) {
+function controle(t, E, principal) {
   const l = t.participantes.map(p => ({...p, c: celular(p)})).sort((a, b) => a.c[2] - b.c[2]), conta = k => l.filter(p => p.c[0] === k).length, rasparam = l.filter(p => p.situacao === 'passou').length + (t.rodada ? t.total - t.restam === t.rodada ? 1 : 0 : 0);
   const certo = conta('certo'), errado = conta('errado'), fora = l.filter(p => p.c[0] === 'fora').length;
   const frase = !t.faltam ? t.rodada ? `Todos rasparam a rodada ${t.rodada}.` : fora ? `${plural(fora, 'pessoa está', 'pessoas estão')} fora do jogo.` : 'Todos com o jogo aberto. Pode liberar.' : errado + fora ? `${plural(errado + fora, 'pessoa não está', 'pessoas não estão')} na tela do cartão.` : 'Todos na tela certa.';
   return html`<div class="placar ${errado + fora && (t.faltam || !t.rodada) ? 'alerta' : ''}"><b role="status">${frase}</b><div class="numeros">${t.faltam ? html`<span><b>${certo}</b>na tela certa</span><span><b>${errado}</b>em outra tela</span><span><b>${fora}</b>fora do jogo</span><span><b>${rasparam}</b>já rasparam</span>` : ''}</div></div>
+    ${t.faltam && errado + fora ? html`<button class="btn" data-ac="chamar" data-id="${t.id}">Levar todos para o cartão (${errado + fora})</button>` : ''}${principal}
     <div class="gente">${l.map(p => p.situacao === 'raspar' && p.c[0] !== 'certo' ? html`<button class="${p.c[0]}" data-ac="chamar" data-id="${t.id}" data-u="${p.id}"><b>${p.nome}</b><small>${p.c[1]}</small><small class="puxar">Abrir o cartão</small></button>` : html`<span class="${p.c[0]}"><b>${p.nome}</b><small>${p.c[1]}</small></span>`)}</div>
-    ${t.faltam && errado + fora ? html`<button class="btn" data-ac="chamar" data-id="${t.id}">Levar todos para o cartão (${errado + fora})</button>` : ''}
     <label class="linha lisa conduz"><div><b>Conduzir sozinho</b><small>Abre o cartão ao liberar e traz de volta quem sair da tela</small></div><input type="checkbox" role="switch" name="conduzir" ${E.conduzir ? attr('checked') : ''}></label>`;
 }
-const torneio = E => t => { const fim = t.estado === 'fim', final = t.restam === 2; return html`<article class="lote ${fim ? 'parado' : ''}"><div class="linha lisa">${amostra({tema: t.tema, premios: [t]})}<div><b>${t.nome}</b><small>Vale ${t.premio}</small></div><span class="selo ${fim ? '' : 'liberado'}">${fim ? 'Terminou' : t.rodada ? `Rodada ${t.rodada}` : 'Não começou'}</span></div>
-    ${fim ? participantes(t) : controle(t, E)}
-    ${fim ? html`<p class="nota">${t.participantes[0].nome} ganhou ${quando(t.fim)}.</p>` : html`${t.faltam ? html`<p class="nota">${t.faltam === 1 ? 'Falta 1 pessoa' : `Faltam ${t.faltam} pessoas`} raspar para liberar a próxima rodada.</p><button class="btn mini claro" data-ac="revelar" data-id="${t.id}">Raspar por quem falta</button>`
-      : html`<button class="btn verde" data-ac="rodada" data-id="${t.id}">${final ? 'Liberar a final' : `Liberar rodada ${t.rodada + 1}`}</button>`}<button class="link perigo" data-ac="cancelar_torneio" data-id="${t.id}">Cancelar torneio</button>`}</article>`; };
+const torneio = E => t => { const fim = t.estado === 'fim', final = t.restam === 2; return html`<article class="lote ${fim ? 'parado' : ''}"><div class="linha lisa">${amostra({tema: t.tema, premios: [t]})}<div><b>${t.nome}</b><small>Vale ${oPremio(t)}</small></div><span class="selo ${fim ? '' : 'liberado'}">${fim ? 'Terminou' : t.rodada ? `Rodada ${t.rodada}` : 'Não começou'}</span></div>
+    ${fim ? participantes(t) : controle(t, E, t.faltam ? '' : html`<button class="btn verde" data-ac="rodada" data-id="${t.id}">${final ? 'Liberar a final' : `Liberar rodada ${t.rodada + 1}`}</button>`)}
+    ${fim ? html`<p class="nota">${t.participantes[0].nome} ganhou ${quando(t.fim)}.</p>` : html`${t.faltam ? html`<p class="nota">${t.faltam === 1 ? 'Falta 1 pessoa' : `Faltam ${t.faltam} pessoas`} para raspar. Depois você libera a próxima rodada.</p><button class="btn mini claro" data-ac="revelar" data-id="${t.id}">Raspar por quem falta</button>` : ''}<button class="link perigo" data-ac="cancelar_torneio" data-id="${t.id}">Cancelar torneio</button>`}</article>`; };
 const torneios = E => html`${abas2(E)}<div class="titulo"><h1>Eliminação</h1><button class="btn mini" data-ac="novo_torneio">${traco('mais')} Novo</button></div>
   ${E.torneios.length ? E.torneios.map(torneio(E))
   : html`<div class="vazio">${icone('coroa', 130)}<h2>Nenhum torneio</h2><p>Todos raspam, um cartão elimina uma pessoa por rodada, e quem ficar por último leva o prêmio.</p><button class="btn" data-ac="novo_torneio">Criar torneio</button></div>`}`;
@@ -134,7 +133,7 @@ function anotar(E) {
 }
 function zerar(E) {
   const cs = E.jogos.reduce((a, j) => a + j.entregues, 0), nt = E.torneios.length;
-  const el = camada(html`<h2>Começar do zero?</h2><div class="zerar"><p>Serão apagados ${plural(E.jogos.length, 'cartela', 'cartelas')}, ${plural(cs, 'cartão', 'cartões')}, ${plural(nt, 'torneio', 'torneios')} e todo o Financeiro.</p>
+  const el = camada(html`<h2>Começar do zero?</h2><div class="zerar"><p>Isto apaga ${plural(E.jogos.length, 'cartela', 'cartelas')}, ${plural(cs, 'cartão', 'cartões')}, ${plural(nt, 'torneio', 'torneios')} e todo o Financeiro.</p>
     ${E.contas.length || E.a_entregar.length ? html`<p><b>Ainda há ${[E.contas.length && plural(E.contas.length, 'conta em aberto', 'contas em aberto'), E.a_entregar.length && plural(E.a_entregar.length, 'prêmio por entregar', 'prêmios por entregar')].filter(Boolean).join(' e ')}.</b></p>` : ''}
     <p>Ficam ${plural(E.jogadores.length, 'cadastro', 'cadastros')}, os aparelhos autorizados, o link e os ajustes. O painel não desfaz isso.</p>
     <form novalidate><label class="campo"><span>Sua senha de gerente</span><input name="senha" type="password" autocomplete="current-password" maxlength="100"></label><button class="btn perigo">Apagar tudo</button></form><button class="btn claro" data-fechar>Voltar</button></div>`, 'folha', 'Começar do zero');
@@ -161,7 +160,7 @@ export const acoes = {
   copiar_link: async (b, E) => { recado(await copiar(convite(E.link)) ? 'Convite copiado.' : 'Segure o dedo no link para copiar.'); },
   mandar_link: async (b, E) => { const url = convite(E.link); if (navigator.share) try { return await navigator.share({title: 'Raspou!', text: 'Vem jogar raspadinha. Entre por este link:', url}); } catch (e) { if (e.name === 'AbortError') return; } acoes.copiar_link(b, E); },
   zerar: (b, E) => zerar(E),
-  trocar_link: async b => { if (!await perguntar('Trocar o link?', 'O link atual para de valer e todos os jogadores saem. Para voltar, precisam do link novo. Contas, cartões e aparelhos autorizados continuam.', 'Trocar', true)) return; const r = await fazer('g/trocar_link', {}, b); if (r) { usarLink(r.link); recado('Link novo pronto. Mande para quem joga.'); carregar(); } },
+  trocar_link: async b => { if (!await perguntar('Trocar o link?', 'O link atual para de valer e todos os jogadores saem. Para voltar, precisam do link novo. Contas, cartões e aparelhos autorizados continuam.', 'Trocar', true)) return; const r = await fazer('g/trocar_link', {}, b); if (r) { usarLink(r.link, true); recado('Link novo pronto. Mande para quem joga.'); carregar(); } },
   modo: b => { modo = b.dataset.modo; desenhar(true); }, novo_torneio: (b, E) => novoTorneio(E), rodada: async (b, E) => {
     const t = E.torneios.find(x => x.id === +b.dataset.id), fora = t.participantes.filter(p => p.situacao !== 'saiu' && p.onde.estado === 'fora').map(p => p.nome);
     if (fora.length && !await perguntar('Nem todos estão com o jogo aberto', `Fora do jogo: ${fora.join(', ')}. O cartão abre para eles quando voltarem.`, 'Liberar assim mesmo')) return;
@@ -171,7 +170,7 @@ export const acoes = {
   conduzir: async i => { if (await fazer('g/conduzir', {ligado: i.checked})) recado(i.checked ? 'O painel leva cada um ao cartão.' : 'Agora só pelo botão.'); carregar(); },
   entregar_t: simples('g/torneio_entregue', {entregue: true}, 'Marcado como entregue.', 'conta'), desfazer_t: simples('g/torneio_entregue', {entregue: false}, 'Voltou para a lista de entrega.'),
   revelar: async b => { if (await perguntar('Raspar por quem falta?', 'O resultado de quem ainda não raspou aparece agora. Se for a pessoa eliminada, ela sai.', 'Raspar agora') && await fazer('g/revelar', {id: +b.dataset.id})) carregar(); },
-  cancelar_torneio: async b => { if (await perguntar('Cancelar o torneio?', 'Ele some para todos e ninguém leva o prêmio. Não dá para desfazer.', 'Cancelar torneio', true) && await fazer('g/cancelar_torneio', {id: +b.dataset.id})) { recado('Torneio cancelado.'); carregar(); } },
+  cancelar_torneio: async (b, E) => { const t = E.torneios.find(x => x.id === +b.dataset.id); if (await perguntar('Cancelar o torneio?', `Ele some para todos e ninguém leva o prêmio.${t?.entrada && !t.direto ? ' As entradas não pagas somem e as pagas viram devolução no Financeiro.' : ''} Não dá para desfazer.`, 'Cancelar torneio', true) && await fazer('g/cancelar_torneio', {id: +b.dataset.id})) { recado('Torneio cancelado.'); carregar(); } },
   nova: (b, E) => editor(E), editar: (b, E) => editor(E, jogo(E, +b.dataset.id)), jogador: (b, E) => jogador(E, +b.dataset.id),
   liberar: async b => { const pago = !!b.dataset.pago; if (await fazer('g/liberar', {id: +b.dataset.id, pago}, b)) { som.tocar('chegou'); recado(pago ? 'Cartões liberados e pagamento anotado.' : 'Cartões liberados.'); carregar(); } },
   anotar: (b, E) => anotar(E), pagou: b => pagar(b, true), nao_pagou: b => pagar(b, false),
