@@ -1,6 +1,6 @@
-import {$, html, api, icone, traco, cartela, cartelaTorneio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=daf739fe90';
-import {remoto, temLink, chaveDe, usarLink, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=daf739fe90';
-import * as som from './som.js?v=daf739fe90'; import * as fx from './efeitos.js?v=daf739fe90'; import {mesa, Folha} from './raspar.js?v=daf739fe90'; import * as ger from './gerente.js?v=daf739fe90';
+import {$, html, api, icone, traco, cartela, cartelaTorneio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=2bd24eef88';
+import {remoto, temLink, chaveDe, usarLink, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=2bd24eef88';
+import * as som from './som.js?v=2bd24eef88'; import * as fx from './efeitos.js?v=2bd24eef88'; import {mesa, Folha} from './raspar.js?v=2bd24eef88'; import * as ger from './gerente.js?v=2bd24eef88';
 
 const app = $('#app'), camadas = $('#camadas'); let E = null, aba = 'banca', ligado = false, versao = '', saindo = false, ocupado = false, instalar = null;
 const noApp = /RaspouApp/.test(navigator.userAgent), instalado = noApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -54,7 +54,9 @@ function receber(n) {
   if (a?.papel === 'espera') { som.tocar('chegou'); recado('Aparelho autorizado. Bom jogo!'); }
   const outra = a?.papel === 'jogador' && n.papel === 'jogador' && a.eu.login !== n.eu.login; // trocaram de conta em outra aba
   if (outra) while (pilha.length) pilha.at(-1).fechar();
-  if (!outra && a?.papel === 'jogador' && n.papel === 'jogador') {
+  const zerou = a?.papel === n.papel && a.zerado !== n.zerado; // o gerente começou do zero: nada do que estava aberto vale mais
+  if (zerou) { while (pilha.length) pilha.at(-1).fechar(); if (n.papel === 'jogador') { aba = 'banca'; recado('O gerente começou tudo de novo.'); } }
+  if (!outra && !zerou && a?.papel === 'jogador' && n.papel === 'jogador') {
     const eram = new Set(a.cartoes.map(c => c.id)), novos = n.cartoes.filter(c => c.estado === 'novo' && !eram.has(c.id));
     if (novos.length) chegaram(novos);
     const fichas = new Set(a.torneios.map(t => t.ficha)), t = n.torneios.find(x => x.ficha && !fichas.has(x.ficha)); if (t && n.chamada?.ficha !== t.ficha) rodadaNova(t);

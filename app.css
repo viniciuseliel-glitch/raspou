@@ -158,3 +158,4 @@ input[role=switch]{appearance:none;width:54px;height:32px;border-radius:16px;bac
 .aparelho{background:#fff;border-radius:18px;padding:16px;display:grid;gap:12px}.aparelho small{display:block}.linha.fina .tirar{flex:none}
 .ficha-login .relogio{display:block;margin:6px auto 2px}.ficha-login p+form{margin-top:14px}.ficha-login form{display:grid;gap:14px}.ficha-login .btn{margin-top:4px}.convite .btn.claro,.aparelho .btn.claro{background:#f7e6c4}
 @media(max-width:350px){.linha.fina:has(.btn)>div{flex:1 0 100%}}
+.zerar,.zerar form{display:grid;gap:14px}.zerar p{margin:0}

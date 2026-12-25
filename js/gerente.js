@@ -1,5 +1,5 @@
-import {$, html, icone, traco, cartela, participantes, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=daf739fe90';
-import {convite, usarLink} from './rede.js?v=daf739fe90'; import * as som from './som.js?v=daf739fe90'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=daf739fe90';
+import {$, html, icone, traco, cartela, participantes, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=2bd24eef88';
+import {convite, usarLink} from './rede.js?v=2bd24eef88'; import * as som from './som.js?v=2bd24eef88'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=2bd24eef88';
 
 const jogo = (E, id) => E.jogos.find(j => j.id === id) || {nome: '?', tema: 'ouro', premios: []};
 const amostra = j => html`<i class="amostra" data-tema="${j.tema}" style="${vars(j.tema)}">${j.premios[0] ? icone(j.premios[0].icone, 34) : ''}</i>`;
@@ -62,7 +62,8 @@ export const telas = {
   ajustes: E => html`<h1>Ajustes</h1><div class="convite"><b>Convite para jogar</b><p class="endereco">${convite(E.link)}</p><div class="dupla iguais"><button class="btn mini claro" data-ac="copiar_link">Copiar</button><button class="btn mini verde" data-ac="mandar_link">Mandar</button></div><button class="link" data-ac="trocar_link">Trocar o link</button></div><form id="ajustes"><label class="campo"><span>Recado para quem pede (como pagar, onde retirar)</span><textarea name="aviso" rows="3" maxlength="300" placeholder="Ex.: pague em dinheiro ao gerente e ele libera na hora">${E.aviso}</textarea></label>
     <label class="linha acao"><div><b>Aceitar novos cadastros</b><small>Desligue quando todo mundo já tiver conta</small></div><input type="checkbox" role="switch" name="cadastro" ${E.cadastro ? attr('checked') : ''}></label><button type="button" class="btn" data-ac="salvar_ajustes">Salvar ajustes</button></form>
     <h2>Este celular</h2>${sons()}<button class="linha acao" data-ac="instalar">${traco('baixar')}<div><b>Instalar no celular</b></div></button>
-    <h2>Acesso</h2><button class="linha acao" data-ac="senha_g">${traco('ajuste')}<div><b>Trocar senha do gerente</b></div></button><button class="linha acao" data-ac="sair">${traco('sair')}<div><b>Sair do painel</b></div></button>`
+    <h2>Acesso</h2><button class="linha acao" data-ac="senha_g">${traco('ajuste')}<div><b>Trocar senha do gerente</b></div></button><button class="linha acao" data-ac="sair">${traco('sair')}<div><b>Sair do painel</b></div></button>
+    <h2>Começar do zero</h2><p class="nota">Apaga todos os sorteios, torneios, prêmios e contas. Os cadastros ficam.</p><button class="btn perigo" data-ac="zerar">Apagar tudo e recomeçar</button>`
 };
 
 function editor(E, j) {
@@ -131,6 +132,14 @@ function anotar(E) {
   const el = camada(html`<h2>Anotar uma conta</h2><form novalidate><label class="campo"><span>Quem paga</span><select name="de">${op}</select></label><label class="campo"><span>Para quem</span><select name="para">${op}</select></label><div class="trio dois"><label class="campo"><span>Motivo</span><input name="motivo" maxlength="60" autocomplete="off"></label><label class="campo"><span>Valor (R$)</span><input name="valor" inputmode="decimal" placeholder="0,00" autocomplete="off"></label></div><button class="btn verde">Anotar</button></form>`, 'folha', 'Anotar uma conta');
   const f = $('form', el); f.de.selectedIndex = 1; f.onsubmit = async e => { e.preventDefault(); const c = centavos(f.valor.value); if (!c) return recado('Valor: use um número como 5,00.', true); if (await fazer('g/conta', {de: +f.de.value, para: +f.para.value, motivo: f.motivo.value, valor: c}, $('.btn', f))) { som.tocar('conta'); el.fechar(); recado('Conta anotada.'); carregar(); } };
 }
+function zerar(E) {
+  const cs = E.jogos.reduce((a, j) => a + j.entregues, 0), nt = E.torneios.length;
+  const el = camada(html`<h2>Começar do zero?</h2><div class="zerar"><p>Serão apagados ${plural(E.jogos.length, 'cartela', 'cartelas')}, ${plural(cs, 'cartão', 'cartões')}, ${plural(nt, 'torneio', 'torneios')} e todo o Financeiro.</p>
+    ${E.contas.length || E.a_entregar.length ? html`<p><b>Ainda há ${[E.contas.length && plural(E.contas.length, 'conta em aberto', 'contas em aberto'), E.a_entregar.length && plural(E.a_entregar.length, 'prêmio por entregar', 'prêmios por entregar')].filter(Boolean).join(' e ')}.</b></p>` : ''}
+    <p>Ficam ${plural(E.jogadores.length, 'cadastro', 'cadastros')}, os aparelhos autorizados, o link e os ajustes. O painel não desfaz isso.</p>
+    <form novalidate><label class="campo"><span>Sua senha de gerente</span><input name="senha" type="password" autocomplete="current-password" maxlength="100"></label><button class="btn perigo">Apagar tudo</button></form><button class="btn claro" data-fechar>Voltar</button></div>`, 'folha', 'Começar do zero');
+  $('form', el).onsubmit = async e => { e.preventDefault(); if (await fazer('g/zerar', {senha: e.target.senha.value}, $('.btn', e.target))) { som.tocar('conta'); el.fechar(); recado('Tudo apagado. Os cadastros continuam.'); carregar(); } };
+}
 function jogador(E, id) {
   const u = E.jogadores.find(x => x.id === id), js = E.jogos.filter(j => j.livres > 0);
   const el = camada(html`<h2>${u.nome}</h2><p class="nota">Usuário ${u.login}, desde ${quando(u.criado)}</p><div class="numeros"><span><b>${u.cartoes}</b>cartões</span><span><b>${u.fechados}</b>por raspar</span><span><b>${u.premios}</b>prêmios</span><span><b>${u.gasto ? real(u.gasto) : 'R$ 0'}</b>em pedidos</span></div>
@@ -151,6 +160,7 @@ export const acoes = {
   nao_autorizar: async (b, E) => { const a = E.aparelhos.find(x => x.id === +b.dataset.id); if (a && await perguntar(`Recusar ${a.nome}?`, a.novo ? 'O cadastro é apagado. A pessoa pode pedir de novo.' : 'Este aparelho não entra. Os outros da pessoa continuam.', 'Recusar', true) && await fazer('g/tirar_aparelho', {id: a.id})) { recado('Aparelho recusado.'); carregar(); } },
   copiar_link: async (b, E) => { recado(await copiar(convite(E.link)) ? 'Convite copiado.' : 'Segure o dedo no link para copiar.'); },
   mandar_link: async (b, E) => { const url = convite(E.link); if (navigator.share) try { return await navigator.share({title: 'Raspou!', text: 'Vem jogar raspadinha. Entre por este link:', url}); } catch (e) { if (e.name === 'AbortError') return; } acoes.copiar_link(b, E); },
+  zerar: (b, E) => zerar(E),
   trocar_link: async b => { if (!await perguntar('Trocar o link?', 'O link atual para de valer e todos os jogadores saem. Para voltar, precisam do link novo. Contas, cartões e aparelhos autorizados continuam.', 'Trocar', true)) return; const r = await fazer('g/trocar_link', {}, b); if (r) { usarLink(r.link); recado('Link novo pronto. Mande para quem joga.'); carregar(); } },
   modo: b => { modo = b.dataset.modo; desenhar(true); }, novo_torneio: (b, E) => novoTorneio(E), rodada: async (b, E) => {
     const t = E.torneios.find(x => x.id === +b.dataset.id), fora = t.participantes.filter(p => p.situacao !== 'saiu' && p.onde.estado === 'fora').map(p => p.nome);
