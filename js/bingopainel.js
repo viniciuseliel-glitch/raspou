@@ -1,5 +1,5 @@
-import {$, html, icone, traco, cartela, vestir, vars, real, valor, centavos, plural, lembrar, TEMAS} from './comum.js?v=98e6a48703';
-import * as som from './som.js?v=98e6a48703'; import {camada, perguntar, fazer, carregar, recado, estado} from './app.js?v=98e6a48703'; import {PADRAO, vale, abrir} from './bingo.js?v=98e6a48703';
+import {$, html, icone, traco, cartela, vestir, vars, real, valor, centavos, plural, lembrar, TEMAS} from './comum.js?v=7d743d92e4';
+import * as som from './som.js?v=7d743d92e4'; import {camada, perguntar, fazer, carregar, recado, estado} from './app.js?v=7d743d92e4'; import {PADRAO, vale, abrir} from './bingo.js?v=7d743d92e4';
 /** Painel do gerente: criar, editar, começar e cancelar o bingo. O sorteio em si acontece no salão (bingo.js). */
 const attr = s => Object.assign(html``, {s}), ICONE = {cantos: 'estrela', linha: 'sino', cheia: 'coroa'}, DIZ = {cantos: 'Os quatro cantos da cartela', linha: 'Deitada, em pé ou na diagonal', cheia: 'Termina o bingo'};
 const amostra = b => html`<i class="amostra" data-tema="${b.tema}" style="${vars(b.tema)}">${icone('bingo', 38)}</i>`;

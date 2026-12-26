@@ -1,6 +1,6 @@
-import {$, html, icone, traco, cartela, participantes, oPremio, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=98e6a48703';
-import {convite, usarLink} from './rede.js?v=98e6a48703'; import * as som from './som.js?v=98e6a48703'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=98e6a48703';
-import * as bingos from './bingopainel.js?v=98e6a48703'; import {linhaGanho} from './bingo.js?v=98e6a48703';
+import {$, html, icone, traco, cartela, participantes, oPremio, vestir, vars, real, valor, centavos, plural, quando, TEMAS, ICONES} from './comum.js?v=7d743d92e4';
+import {convite, usarLink} from './rede.js?v=7d743d92e4'; import * as som from './som.js?v=7d743d92e4'; import {camada, desenhar, perguntar, fazer, carregar, recado, sons, trocarSenha} from './app.js?v=7d743d92e4';
+import * as bingos from './bingopainel.js?v=7d743d92e4'; import {linhaGanho} from './bingo.js?v=7d743d92e4';
 
 const jogo = (E, id) => E.jogos.find(j => j.id === id) || {nome: '?', tema: 'ouro', premios: []};
 const doPedido = (E, p) => p.tipo ? {nome: p.jogo_nome, tema: p.tema, premios: [{icone: 'bingo'}]} : jogo(E, p.jogo);

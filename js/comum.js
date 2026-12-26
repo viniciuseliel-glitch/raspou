@@ -72,4 +72,4 @@ export const cartelaTorneio = (t, dizer) => cartela({nome: t.nome, tema: t.tema,
 const SITUACAO = {venceu: 'Ganhou', raspar: 'Falta raspar', passou: 'Passou', espera: 'Dentro', saiu: 'Saiu'};
 export const participantes = t => html`<div class="gente">${t.participantes.map(p => html`<span class="${p.situacao}"><b>${p.nome}</b><small>${SITUACAO[p.situacao]}${p.situacao === 'saiu' ? `, ${p.lugar}º lugar` : ''}</small></span>`)}</div>`;
 
-export {api} from './rede.js?v=98e6a48703';
+export {api} from './rede.js?v=7d743d92e4';

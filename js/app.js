@@ -1,6 +1,6 @@
-import {$, html, api, icone, traco, cartela, cartelaTorneio, oPremio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=98e6a48703';
-import {remoto, chaveDe, usarLink, mostrarLink, confirmarLink, outroLink, usarEpoca, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=98e6a48703';
-import * as som from './som.js?v=98e6a48703'; import * as fx from './efeitos.js?v=98e6a48703'; import {mesa, Folha} from './raspar.js?v=98e6a48703'; import * as ger from './gerente.js?v=98e6a48703'; import * as bingo from './bingo.js?v=98e6a48703';
+import {$, html, api, icone, traco, cartela, cartelaTorneio, oPremio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=7d743d92e4';
+import {remoto, chaveDe, usarLink, mostrarLink, confirmarLink, outroLink, usarEpoca, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=7d743d92e4';
+import * as som from './som.js?v=7d743d92e4'; import * as fx from './efeitos.js?v=7d743d92e4'; import {mesa, Folha} from './raspar.js?v=7d743d92e4'; import * as ger from './gerente.js?v=7d743d92e4'; import * as bingo from './bingo.js?v=7d743d92e4';
 
 const app = $('#app'), camadas = $('#camadas'); let E = null, aba = 'banca', ligado = false, versao = '', saindo = false, ocupado = false, instalar = null;
 const noApp = /RaspouApp/.test(navigator.userAgent), instalado = noApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;

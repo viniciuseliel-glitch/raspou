@@ -1,6 +1,6 @@
-import {$, html, icone, traco, cartela, vestir, vars, valor, real, plural, quando, lembrar, parado, TEMAS} from './comum.js?v=98e6a48703';
-import * as som from './som.js?v=98e6a48703'; import * as fx from './efeitos.js?v=98e6a48703';
-import {camada, fazer, carregar, recado, estado} from './app.js?v=98e6a48703'; import {comecar} from './bingopainel.js?v=98e6a48703';
+import {$, html, icone, traco, cartela, vestir, vars, valor, real, plural, quando, lembrar, parado, TEMAS} from './comum.js?v=7d743d92e4';
+import {Globo} from './globo.js?v=7d743d92e4'; import * as som from './som.js?v=7d743d92e4'; import * as fx from './efeitos.js?v=7d743d92e4';
+import {camada, fazer, carregar, recado, estado} from './app.js?v=7d743d92e4'; import {comecar} from './bingopainel.js?v=7d743d92e4';
 
 const espera = ms => new Promise(r => setTimeout(r, ms)), attr = s => Object.assign(html``, {s}), LETRAS = 'BINGO', coluna = n => (n - 1) / 15 | 0;
 export const PADRAO = {cantos: 'Quatro cantos', linha: 'Linha', cheia: 'Cartela cheia'}, CURTO = {cantos: 'cantos', linha: 'linha', cheia: 'cheia'};
@@ -45,44 +45,6 @@ export function chamar(b, titulo, botao) {
   fx.confete([TEMAS[b.tema].brilho, TEMAS[b.tema].a, '#fff'], 50); $('[data-ja]', el).onclick = () => { el.fechar(); abrir(b.id); };
 }
 
-/* ---------- globo ---------- */
-const prontas = {};
-function bolinha(n, d) { // bola com o número já escrito, no tamanho exato: desenhar vira só copiar
-  const k = n + '|' + d, im = fx.imagem('bola' + (coluna(n) + 1)); if (prontas[k]) return prontas[k]; if (!im.complete || !im.naturalWidth) return null;
-  const t = document.createElement('canvas'); t.width = t.height = d; const x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, d, d); x.font = `${d * .46}px Lilita, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#25130a'; x.fillText(n, d / 2, d * .53); return prontas[k] = t;
-}
-class Globo {
-  constructor(tela, fora) {
-    this.tela = tela; const e = this.e = Math.min(devicePixelRatio || 1, 2), L = this.L = tela.clientWidth; tela.width = tela.height = L * e; this.x = tela.getContext('2d'); this.R = L * .43; this.cy = L * .46; this.r = L * .083; this.ate = 0; this.roda = false;
-    const resto = [...Array(75).keys()].map(i => i + 1).filter(n => !fora.includes(n)).sort(() => Math.random() - .5); this.reserva = resto.splice(24);
-    this.bolas = resto.map((n, i) => ({n, x: (i % 5 - 2) * this.r * 1.9 + (Math.random() - .5) * 4, y: this.R * .5 - (i / 5 | 0) * this.r * 1.7, vx: 0, vy: 0, a: Math.random() * 6}));
-    const f = this.fundo = document.createElement('canvas'); f.width = f.height = L * e; let c = f.getContext('2d'); c.scale(e, e); const m = L / 2;
-    let g = c.createLinearGradient(m - L * .2, 0, m + L * .2, 0); g.addColorStop(0, '#8a5a10'); g.addColorStop(.3, '#ffe08a'); g.addColorStop(.6, '#e0a02a'); g.addColorStop(1, '#7a4c08'); c.fillStyle = g; c.beginPath(); c.moveTo(m - L * .13, L * .84); c.lineTo(m + L * .13, L * .84); c.lineTo(m + L * .23, L * .985); c.lineTo(m - L * .23, L * .985); c.fill();
-    g = c.createRadialGradient(m - L * .1, this.cy - L * .14, L * .04, m, this.cy, this.R); g.addColorStop(0, 'rgba(255,255,255,.34)'); g.addColorStop(.7, 'rgba(255,255,255,.12)'); g.addColorStop(1, 'rgba(255,255,255,.3)'); c.fillStyle = g; c.beginPath(); c.arc(m, this.cy, this.R, 0, 7); c.fill();
-    const v = this.vidro = document.createElement('canvas'); v.width = v.height = L * e; c = v.getContext('2d'); c.scale(e, e); c.lineWidth = L * .018; c.strokeStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(m, this.cy, this.R, 0, 7); c.stroke();
-    c.lineCap = 'round'; c.lineWidth = L * .035; c.strokeStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(m, this.cy, this.R * .84, 3.5, 4.35); c.stroke(); c.lineWidth = L * .02; c.beginPath(); c.arc(m, this.cy, this.R * .84, 4.5, 4.62); c.stroke();
-    this.assentar = performance.now() + 1500; Promise.all([1, 2, 3, 4, 5].map(i => fx.imagem('bola' + i).decode?.().catch(() => 0))).then(() => this.ligar());
-  }
-  girar(ms) { this.ate = performance.now() + ms; this.assentar = this.ate + 1900; this.ligar(); }
-  tirar(n) { const i = this.bolas.findIndex(b => b.n === n), k = this.reserva.indexOf(n); if (k >= 0) this.reserva.splice(k, 1); const j = i >= 0 ? i : k >= 0 ? -1 : -2; if (j < 0) return; const nova = this.reserva.pop(); if (nova) Object.assign(this.bolas[j], {n: nova, x: (Math.random() - .5) * this.R * .6, y: -this.R * .7, vx: 0, vy: 0}); else this.bolas.splice(j, 1); this.ligar(); }
-  ligar() { if (this.roda || !this.tela.isConnected) return; if (parado()) { for (let i = 0; i < 90; i++) this.passo(.016, false); return this.pintar(); } this.roda = true; this.antes = performance.now(); requestAnimationFrame(t => this.quadro(t)); }
-  quadro(t) { if (!this.tela.isConnected) return; const d = Math.min(.032, Math.max(.001, (t - this.antes) / 1000)); this.antes = t; this.passo(d / 2, t < this.ate); this.passo(d / 2, t < this.ate); this.pintar(); if (t < this.assentar) requestAnimationFrame(q => this.quadro(q)); else this.roda = false; }
-  passo(d, gira) {
-    const {R, r, bolas: l} = this, g = R * 13, lim = R - r;
-    for (const b of l) {
-      if (gira) { const w = 9; b.vx += (-b.y * w - b.vx) * 5 * d + (Math.random() - .5) * R * 60 * d; b.vy += (b.x * w - b.vy) * 5 * d + (Math.random() - .62) * R * 60 * d; } else { b.vx *= 1 - 1.6 * d; }
-      b.vy += g * d; b.x += b.vx * d; b.y += b.vy * d; b.a += b.vx / r * d;
-      const q = Math.hypot(b.x, b.y); if (q > lim) { const nx = b.x / q, ny = b.y / q, v = b.vx * nx + b.vy * ny; b.x = nx * lim; b.y = ny * lim; if (v > 0) { b.vx -= 1.5 * v * nx; b.vy -= 1.5 * v * ny; } }
-    }
-    for (let i = 0; i < l.length; i++) for (let k = i + 1; k < l.length; k++) { const p = l[i], q = l[k], dx = q.x - p.x, dy = q.y - p.y, h = dx * dx + dy * dy; if (h >= 4 * r * r || !h) continue; const s = Math.sqrt(h), nx = dx / s, ny = dy / s, o = (2 * r - s) / 2; p.x -= nx * o; p.y -= ny * o; q.x += nx * o; q.y += ny * o; const v = (p.vx - q.vx) * nx + (p.vy - q.vy) * ny; if (v > 0) { const j = v * .82; p.vx -= j * nx; p.vy -= j * ny; q.vx += j * nx; q.vy += j * ny; } }
-  }
-  pintar() {
-    const {x, e, L, r} = this, d = Math.round(r * 2 * e); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, L * e, L * e); x.drawImage(this.fundo, 0, 0);
-    for (const b of this.bolas) { const s = bolinha(b.n, d); if (!s) continue; const c = Math.cos(b.a), n = Math.sin(b.a); x.setTransform(c, n, -n, c, (L / 2 + b.x) * e, (this.cy + b.y) * e); x.drawImage(s, -d / 2, -d / 2); }
-    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(this.vidro, 0, 0);
-  }
-}
-
 /* ---------- marcação com o dedo: fica guardada neste aparelho ---------- */
 const chaveMarcas = id => `${estado().zerado}|${id}`;
 function lerMarcas(id) { try { const g = JSON.parse(localStorage.getItem('bingo-marcas')); return g?.k === chaveMarcas(id) ? new Set(g.m) : new Set(); } catch { return new Set(); } }
@@ -123,11 +85,17 @@ async function andar(s) {
   } finally { s.andando = false; if (vivo()) pintar(s); }
 }
 async function soltar(s, n, vivo) {
-  const calmo = parado(); if ($('.ganhou', s.el.parentNode) || s.anuncio) recolher(s); som.tocar('chocalho'); s.globo?.girar(820); $('.grande', s.el).firstElementChild?.classList.add('foi'); await espera(calmo ? 60 : 820); if (!vivo()) return;
-  grande(s, n, true); s.globo?.tirar(n); som.tocar('bola'); if (falando()) som.falar(String(n).padStart(2, '0')); await espera(calmo ? 60 : 640); if (!vivo()) return;
+  const calmo = parado(); if ($('.ganhou', s.el.parentNode) || s.anuncio) recolher(s); if (!calmo) som.tocar('chocalho', 1.15); s.globo?.girar(1050); $('.grande', s.el).firstElementChild?.classList.add('foi'); await espera(calmo ? 60 : 1150); if (!vivo()) return;
+  if (!calmo) som.tocar('rola'); const de = calmo ? (s.globo?.sair(n), null) : await s.globo?.sair(n); if (!vivo()) return;
+  grande(s, n); voar(s, de); s.globo?.largar(); som.tocar('bola'); if (falando()) som.falar(String(n).padStart(2, '0')); await espera(calmo ? 60 : 640); if (!vivo()) return;
   s.vistas++; ultimas(s); pintar(s, n); if (!ger() && s.b.minhas.some(c => c.n.includes(n))) som.tocar(s.b.marcar ? 'carimbo' : 'mudou'); await espera(calmo ? 30 : 380);
 }
-function grande(s, n, sai) { $('.grande', s.el).innerHTML = n ? bola(n, sai ? 'sai' : '').s : html`<span class="bola vazia"><b>?</b></span>`.s; }
+/** Do fim do trilho até o lugar da bola grande, crescendo num arco. */
+function voar(s, de) {
+  const b = $('.grande .bola', s.el), a = b.getBoundingClientRect(); if (!de || !a.width || parado()) return; const k = de.lado / a.width, x = de.x - a.left - a.width / 2, y = de.y - a.top - a.height / 2, m = (k + 1) / 2;
+  b.animate([{transform: `translate(${x}px,${y}px) scale(${k})`, easing: 'cubic-bezier(.3,.2,.6,1)'}, {offset: .55, transform: `translate(${x * .35}px,${y * .35 - a.height * .22}px) scale(${m}) rotate(-8deg)`, easing: 'cubic-bezier(.4,0,.6,1)'}, {offset: .82, transform: 'scale(1.09) rotate(2deg)'}, {transform: 'none'}], {duration: 560});
+}
+function grande(s, n) { $('.grande', s.el).innerHTML = n ? bola(n).s : html`<span class="bola vazia"><b>?</b></span>`.s; }
 function ultimas(s) { $('.ultimas', s.el).innerHTML = s.b.bolas.slice(0, s.vistas).slice(-6, -1).reverse().map(n => bola(n).s).join(''); }
 
 /* ---------- pintar ---------- */

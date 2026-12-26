@@ -1,4 +1,4 @@
-import {parado} from './comum.js?v=98e6a48703';
+import {parado} from './comum.js?v=7d743d92e4';
 /** Partículas por cima de tudo: pó da folha metálica, confete e chuva de moedas. */
 const tela = document.getElementById('efeitos'), x = tela.getContext('2d'); let ps = [], rodando = false, antes = 0, L = 0, A = 0;
 const imgs = {}; export const imagem = n => imgs[n] ||= Object.assign(new Image(), {src: `img/${n}.webp`});
