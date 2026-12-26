@@ -44,10 +44,12 @@ export const centavos = v => { const p = v.trim().replace(/^R\$\s*/, '').replace
 export const plural = (n, um, varios) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
 export const quando = t => { const d = new Date(t * 1000), hoje = new Date().toDateString() === d.toDateString(); return (hoje ? 'hoje' : d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'})) + ', ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}); };
 export const icone = (n, tam = 48) => html`<img src="img/${n}.webp" width="${tam}" height="${tam}" alt="" draggable="false">`;
+/** Preferência guardada neste aparelho; sem valor, só lê. */
+export const lembrar = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* sem armazenamento */ } return null; };
 export const parado = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Desenhos de interface, traço único. */
-const T = {banca: 'M4 10h16M5 10V20h14V10M4 10l2-6h12l2 6M9 20v-6h6v6', cartao: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10', premio: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 14v4M8 20h8', conta: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6', som: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11', mudo: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6', x: 'M6 6l12 12M18 6L6 18', mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', lixo: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', sair: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9', dinheiro: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6zM6.500 9v.01M17.500 15v.01', ajuste: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM9 19.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', ok: 'M5 12.500l4.500 4.500L19 7.500', baixar: 'M12 4v11M7 10.500l5 5 5-5M5 20h14', estrela: 'M12 4l2.500 5 5.500.8-4 3.900.9 5.500-4.900-2.600-4.900 2.600.9-5.500-4-3.900 5.500-.8z'};
+const T = {banca: 'M4 10h16M5 10V20h14V10M4 10l2-6h12l2 6M9 20v-6h6v6', cartao: 'M3 7h18v3a2 2 0 000 4v3H3v-3a2 2 0 000-4zM14 7v10', premio: 'M7 4h10v5a5 5 0 01-10 0zM7 6H4a3 3 0 003 4M17 6h3a3 3 0 01-3 4M12 14v4M8 20h8', conta: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6', som: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11', mudo: 'M4 9v6h4l5 4V5L8 9zM16 9l5 6M21 9l-5 6', x: 'M6 6l12 12M18 6L6 18', mais: 'M12 5v14M5 12h14', menos: 'M5 12h14', lixo: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', sair: 'M10 4H5v16h5M14 8l4 4-4 4M18 12H9', dinheiro: 'M3 6h18v12H3zM12 15a3 3 0 100-6 3 3 0 000 6zM6.500 9v.01M17.500 15v.01', ajuste: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5zM9 19.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5z', lista: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', ok: 'M5 12.500l4.500 4.500L19 7.500', voz: 'M4 10v4h3l8 4V6l-8 4zM7 14l1 5h3M18.500 9a4 4 0 010 6', semvoz: 'M4 10v4h3l8 4V6l-8 4zM7 14l1 5h3M18 10l4 4M22 10l-4 4', baixar: 'M12 4v11M7 10.500l5 5 5-5M5 20h14', estrela: 'M12 4l2.500 5 5.500.8-4 3.900.9 5.500-4.900-2.600-4.900 2.600.9-5.500-4-3.900 5.500-.8z'};
 export const traco = n => new Cru(`<svg class="tr" viewBox="0 0 24 24" aria-hidden="true"><path d="${T[n]}"/></svg>`);
 
 export const vars = t => { const m = TEMAS[t] || TEMAS.ouro; return new Cru(`--a:${m.a};--b:${m.b};--brilho:${m.brilho};--fundo:${m.fundo}`); };
@@ -70,4 +72,4 @@ export const cartelaTorneio = (t, dizer) => cartela({nome: t.nome, tema: t.tema,
 const SITUACAO = {venceu: 'Ganhou', raspar: 'Falta raspar', passou: 'Passou', espera: 'Dentro', saiu: 'Saiu'};
 export const participantes = t => html`<div class="gente">${t.participantes.map(p => html`<span class="${p.situacao}"><b>${p.nome}</b><small>${SITUACAO[p.situacao]}${p.situacao === 'saiu' ? `, ${p.lugar}º lugar` : ''}</small></span>`)}</div>`;
 
-export {api} from './rede.js?v=4cd7a231bb';
+export {api} from './rede.js?v=98e6a48703';

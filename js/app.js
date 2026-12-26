@@ -1,10 +1,12 @@
-import {$, html, api, icone, traco, cartela, cartelaTorneio, oPremio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=4cd7a231bb';
-import {remoto, chaveDe, usarLink, mostrarLink, confirmarLink, outroLink, usarEpoca, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=4cd7a231bb';
-import * as som from './som.js?v=4cd7a231bb'; import * as fx from './efeitos.js?v=4cd7a231bb'; import {mesa, Folha} from './raspar.js?v=4cd7a231bb'; import * as ger from './gerente.js?v=4cd7a231bb';
+import {$, html, api, icone, traco, cartela, cartelaTorneio, oPremio, participantes, vestir, vars, real, valor, plural, quando, parado, TEMAS} from './comum.js?v=98e6a48703';
+import {remoto, chaveDe, usarLink, mostrarLink, confirmarLink, outroLink, usarEpoca, convite, aparelho, avisar, ouvir, calar} from './rede.js?v=98e6a48703';
+import * as som from './som.js?v=98e6a48703'; import * as fx from './efeitos.js?v=98e6a48703'; import {mesa, Folha} from './raspar.js?v=98e6a48703'; import * as ger from './gerente.js?v=98e6a48703'; import * as bingo from './bingo.js?v=98e6a48703';
 
 const app = $('#app'), camadas = $('#camadas'); let E = null, aba = 'banca', ligado = false, versao = '', saindo = false, ocupado = false, instalar = null;
 const noApp = /RaspouApp/.test(navigator.userAgent), instalado = noApp || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const android = /Android/.test(navigator.userAgent), ios = /iPhone|iPad/.test(navigator.userAgent);
+
+export function estado() { return E; }
 
 /* ---------- recados e camadas ---------- */
 export function recado(t, ruim) { const d = document.createElement('div'); d.className = 'recado' + (ruim ? ' ruim' : ''); d.textContent = t; $('#recados').replaceChildren(d); if (ruim) som.tocar('erro'); clearTimeout(recado.t); recado.t = setTimeout(() => d.remove(), ruim ? 4800 : 2800); }
@@ -50,6 +52,7 @@ function receber(n) {
     calar(); ligado = false; situacao(true); if (a?.papel === 'espera' && !saindo) recado('O gerente não autorizou este aparelho.', true); saindo = false;
     if (!a || a.papel || !$('.entrada')) { while (pilha.length) pilha.at(-1).fechar(); aba = 'banca'; n.link ? entrada() : telaLink(); } return;
   }
+  if (n.papel !== 'espera') { n.bingos ||= []; n.ganhos ||= []; } // página nova com servidor de antes do bingo
   usarEpoca(n.zerado); if (n.papel === 'gerente' && n.link) usarLink(n.link, true);
   if (!ligado) { ligado = true; ouvir(() => carregar(), situacao); }
   if (n.papel === 'espera') { if (a?.papel !== 'espera') { while (pilha.length) pilha.at(-1).fechar(); telaEspera(); } return; }
@@ -63,10 +66,12 @@ function receber(n) {
     if (novos.length) chegaram(novos);
     const fichas = new Set(a.torneios.map(t => t.ficha)), t = n.torneios.find(x => x.ficha && !fichas.has(x.ficha)); if (t && n.chamada?.ficha !== t.ficha) rodadaNova(t);
     for (const p of n.pedidos) if (p.estado === 'recusado' && a.pedidos.find(q => q.id === p.id)?.estado === 'pendente') recado(`O gerente não liberou seu pedido de ${n.todos_jogos[p.jogo].nome}.`, true);
+    novidadesBingo(a, n);
   }
   if (a?.papel === 'gerente' && n.papel === 'gerente') {
     const tinha = new Set(a.aparelhos.map(x => x.id)), ap = n.aparelhos.find(x => !x.autorizado && !tinha.has(x.id)); if (ap) { som.tocar('chamado'); recado(`${ap.nome} quer entrar. Autorize em Jogadores.`); }
-    const eram = new Set(a.pendentes.map(p => p.id)), p = n.pendentes.find(q => !eram.has(q.id)); if (p) { som.tocar('chamado'); recado(`${p.nome} pediu ${plural(p.qtd, 'cartão', 'cartões')}.`); }
+    const eram = new Set(a.pendentes.map(p => p.id)), p = n.pendentes.find(q => !eram.has(q.id)); if (p) { som.tocar('chamado'); recado(`${p.nome} pediu ${p.tipo ? plural(p.qtd, 'cartela', 'cartelas') + ' do bingo' : plural(p.qtd, 'cartão', 'cartões')}.`); }
+    novidadesBingo(a, n);
     const pronto = t => t.estado === 'aberto' && t.rodada > 0 && !t.faltam, t = n.torneios.find(x => pronto(x) && a.torneios.some(y => y.id === x.id && !pronto(y))); if (t) { som.tocar('chamado'); recado(`${t.nome}: todos rasparam a rodada ${t.rodada}.`); }
     const f = n.torneios.find(x => x.estado === 'fim' && a.torneios.some(y => y.id === x.id && y.estado === 'aberto')); if (f) { som.tocar('chegou'); recado(`${f.participantes[0].nome} ganhou o torneio ${f.nome}!`); }
     const g = new Set(a.a_entregar.map(c => c.id)), w = n.a_entregar.find(c => !g.has(c.id) && !a.entregues.some(x => x.id === c.id)); if (w) { som.tocar('chegou'); recado(`${w.nome} ganhou: ${w.premio_nome}!`); }
@@ -76,7 +81,22 @@ function receber(n) {
   else if (apertando) pendente = true;
   else if ($('#ajustes[data-sujo]')) contadores();
   else if (!(app.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== 'checkbox')) desenhar(); else contadores();
+  bingo.atualizar();
   if (n.papel === 'jogador') { informar(); if (n.chamada && n.chamada.n > atendida) atender(); }
+}
+/** Bingo para quem está fora do salão. Lá dentro, a animação da bola conta tudo na hora certa. */
+function novidadesBingo(a, n) {
+  const eu = n.papel === 'jogador';
+  for (const b of n.bingos) {
+    const v = a.bingos.find(x => x.id === b.id); if (!v || bingo.aberto() === b.id) continue;
+    if (eu && b.minhas.length > v.minhas.length) bingo.chamar(b, `${plural(b.minhas.length - v.minhas.length, 'cartela liberada', 'cartelas liberadas')}!`, 'Ver minhas cartelas');
+    if (eu && v.estado === 'venda' && b.estado !== 'venda' && n.chamada?.bingo !== b.id) b.minhas.length ? bingo.chamar(b, 'O bingo começou!', 'Jogar agora') : recado(`O bingo ${b.nome} começou.`);
+    const saiu = b.premios.filter((p, i) => p.ganhadores.length && !v.premios[i]?.ganhadores.length); if (saiu.length) setTimeout(() => { // espera a bola aparecer para quem está assistindo
+      const p = saiu.at(-1), meu = saiu.find(q => q.ganhadores.some(g => g.eu && g.venceu)); if (E?.papel !== n.papel || bingo.aberto() === b.id) return;
+      if (meu) return bingo.chamar(E.bingos.find(x => x.id === b.id) || b, `Você bateu: ${bingo.PADRAO[meu.padrao].toLowerCase()}!`, 'Ver o bingo'); som.tocar('chegou'); recado(`${bingo.nomes(p.ganhadores.filter(g => g.venceu).map(g => g.nome))} bateu no ${b.nome}: ${bingo.PADRAO[p.padrao].toLowerCase()}!`);
+    }, 2600);
+  }
+  if (eu) for (const v of a.bingos) if (v.estado !== 'fim' && (v.minhas.length || v.meus) && bingo.aberto() !== v.id && !n.bingos.some(b => b.id === v.id)) recado(`O bingo ${v.nome} foi cancelado.`, true);
 }
 let apertando = false, pendente = false;
 addEventListener('pointerdown', () => { apertando = true; }, true);
@@ -84,9 +104,9 @@ for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => setTim
 
 /* ---------- sala de controle: o painel sabe em que tela este celular está e pode abrir o cartão ---------- */
 let atendida = 0, atendendo = false, dito = '', ditoEm = 0; const estaAba = Math.random().toString(36).slice(2, 12);
-/* Tela acesa enquanto a pessoa raspa ou está num torneio: apagada, o painel não alcança o celular. */
+/* Tela acesa enquanto a pessoa raspa, joga bingo ou está num torneio: apagada, o painel não alcança o celular. */
 let acesa = null; async function manterAcesa() {
-  const quer = !document.hidden && E?.papel === 'jogador' && (mesaAberta() || E.torneios.some(t => t.estado === 'aberto' && t.eu.situacao !== 'saiu'));
+  const quer = !document.hidden && (bingo.aberto() || E?.papel === 'jogador' && (mesaAberta() || E.bingos.some(b => b.estado === 'jogo' && b.minhas.length) || E.torneios.some(t => t.estado === 'aberto' && t.eu.situacao !== 'saiu')));
   if (quer && !acesa && navigator.wakeLock) try { acesa = 1; acesa = await navigator.wakeLock.request('screen'); acesa.addEventListener('release', () => { acesa = null; }); } catch { acesa = null; }
   else if (!quer && acesa?.release) acesa.release();
 }
@@ -94,7 +114,7 @@ setInterval(manterAcesa, 3000);
 const mesaAberta = () => [...document.querySelectorAll('.camada:not(.saindo) .mesa')].at(-1);
 function informar(saindo) {
   if (E?.papel !== 'jogador') return; const m = mesaAberta(), visivel = !saindo && !document.hidden;
-  const d = JSON.stringify({aba: estaAba, visivel, tela: m ? 'mesa' : aba, ficha: m?.dataset.ficha ? +m.dataset.ficha : null, casas: m ? m.querySelectorAll('.casa.vista').length : 0}), t = Date.now();
+  const d = JSON.stringify({aba: estaAba, visivel, tela: m ? 'mesa' : bingo.aberto() ? 'bingo' : aba, ficha: m?.dataset.ficha ? +m.dataset.ficha : null, bingo: !m && bingo.aberto() || null, casas: m ? m.querySelectorAll('.casa.vista').length : 0}), t = Date.now();
   if (d === dito && t - ditoEm < 6000) return; dito = d; ditoEm = t;
   avisar('onde', JSON.parse(d)).then(c => { if (c === 401) carregar(); else if (c !== 200) dito = ''; });
 }
@@ -103,7 +123,12 @@ async function atender() {
   if (atendendo) return; atendendo = true;
   try {
     for (let i = 0; i < 12; i++) {
-      const c = E?.chamada, t = c && E.torneios.find(x => x.ficha === c.ficha); if (!t || c.n <= atendida) return;
+      const c = E?.chamada; if (c?.bingo) {
+        if (c.n <= atendida || !E.bingos.some(b => b.id === c.bingo)) return; if (bingo.aberto() === c.bingo && !mesaAberta()) { atendida = c.n; return; }
+        if (!ocupado) { while (pilha.length) pilha.at(-1).fechar(); bingo.abrir(c.bingo); atendida = c.n; som.tocar('chegou'); return informar(); }
+        await new Promise(r => setTimeout(r, 500)); continue;
+      }
+      const t = c && E.torneios.find(x => x.ficha === c.ficha); if (!t || c.n <= atendida) return;
       if (mesaAberta()?.dataset.ficha === String(c.ficha)) { atendida = c.n; return; }
       if (!ocupado) { while (pilha.length) pilha.at(-1).fechar(); jogarFicha(t.id); }
       await new Promise(r => setTimeout(r, 500));
@@ -157,7 +182,7 @@ function entrada(novo = false) {
 }
 
 /* ---------- moldura ---------- */
-const ABAS = {jogador: [['banca', 'Banca', 'banca'], ['cartoes', 'Raspar', 'cartao'], ['premios', 'Prêmios', 'premio'], ['conta', 'Conta', 'conta']],
+const ABAS = {jogador: [['banca', 'Banca', 'banca'], ['cartoes', 'Jogar', 'cartao'], ['premios', 'Prêmios', 'premio'], ['conta', 'Conta', 'conta']],
   gerente: [['pedidos', 'Pedidos', 'lista'], ['cartelas', 'Jogos', 'cartao'], ['entregas', 'Prêmios', 'premio'], ['jogadores', 'Jogadores', 'conta'], ['financeiro', 'Financeiro', 'dinheiro']]};
 function montar() {
   app.className = 'dentro ' + E.papel; app.innerHTML = html`<header class="barra"><b class="logo">Raspou!</b><span class="quem">${E.papel === 'gerente' ? 'Gerenciador' : E.eu.nome}</span>${E.papel === 'gerente' ? html`<button class="redondo" data-ir="ajustes" aria-label="Ajustes">${traco('ajuste')}</button>` : ''}<button class="redondo" data-ac="som"></button></header><main id="tela"></main>
@@ -170,7 +195,7 @@ export function desenhar(entrou) {
   tela.innerHTML = html`<div class="${entrou ? 'chega' : ''}">${T[aba](E)}</div>`; vestir(tela); scrollTo(0, entrou ? 0 : y); contadores();
 }
 function contadores() {
-  const n = E.papel === 'gerente' ? {jogadores: E.aparelhos.filter(a => !a.autorizado).length, pedidos: E.pendentes.length, entregas: E.a_entregar.length + E.torneios.filter(t => t.estado === 'fim' && !t.entregue).length, cartelas: E.torneios.filter(t => t.estado === 'aberto' && !t.faltam).length} : {cartoes: fechados().length + E.torneios.filter(t => t.ficha).length, premios: E.cartoes.filter(c => c.premio && !c.entregue).length + ganhos().filter(t => !t.entregue).length};
+  const n = E.papel === 'gerente' ? {jogadores: E.aparelhos.filter(a => !a.autorizado).length, pedidos: E.pendentes.length, entregas: E.a_entregar.length + E.torneios.filter(t => t.estado === 'fim' && !t.entregue).length + E.ganhos.filter(g => !g.entregue).length, cartelas: E.torneios.filter(t => t.estado === 'aberto' && !t.faltam).length + E.bingos.filter(b => b.estado === 'jogo').length} : {cartoes: fechados().length + E.torneios.filter(t => t.ficha).length + E.bingos.filter(b => b.estado === 'jogo' && b.minhas.length).length, premios: E.cartoes.filter(c => c.premio && !c.entregue).length + ganhos().filter(t => !t.entregue).length + E.ganhos.filter(g => !g.entregue).length};
   for (const b of app.querySelectorAll('[data-aba]')) { const k = b.dataset.aba, em = $('em', b); b.setAttribute('aria-current', k === aba ? 'page' : 'false'); em.hidden = !n[k]; em.textContent = n[k] > 99 ? '99+' : n[k] || ''; }
 }
 export function ir(k) { aba = k; desenhar(true); }
@@ -210,16 +235,16 @@ function esperas() {
   return html`<section class="esperas"><h2>Esperando o gerente liberar</h2>${ps.map(p => html`<div class="linha"><i class="relogio"></i><div><b>${p.qtd}× ${E.todos_jogos[p.jogo].nome}</b><small>${real(p.valor)}</small></div><button class="btn mini claro" data-ac="cancelar" data-id="${p.id}">Cancelar</button></div>`)}${E.aviso ? html`<p class="nota">${E.aviso}</p>` : ''}</section>`;
 }
 const telas = {
-  banca: () => html`${esperas()}${emCartaz().map(bilheteTorneio)}${E.jogos.length ? E.jogos.map(j => { const p = maior(j), fim = j.livres <= 0; return html`<button class="oferta ${fim ? 'esgotou' : ''}" data-ac="ver" data-id="${j.id}">${cartela(j, html`<div class="rodape"><span class="preco">${real(j.preco)}</span><span>${fim ? 'Esgotou' : p ? html`Vale até <b>${p.nome}</b>` : 'Boa sorte'}</span></div>`)}</button>`; })
-    : emCartaz().length ? '' : html`<div class="vazio">${icone('presente', 150)}<h2>A banca está vazia</h2><p>Quando o gerente puser uma cartela à venda, ela aparece aqui na hora.</p></div>`}`,
-  cartoes: () => { const f = fechados(), g = {}; f.forEach(c => (g[c.jogo] ||= []).push(c)); const ts = E.torneios.filter(t => t.ficha);
-    return f.length || ts.length ? html`<h1>Toque para raspar</h1>${ts.map(bilheteTorneio)}${Object.entries(g).map(([j, cs]) => { const J = E.todos_jogos[j]; return html`<button class="oferta pilha n${Math.min(cs.length, 3)}" data-ac="raspar" data-id="${cs[0].id}">${cartela(J, html`<div class="rodape"><span class="preco">${plural(cs.length, 'cartão', 'cartões')}</span><span>${cs[0].estado === 'aberto' ? 'Continuar raspando' : 'Raspar agora'}</span></div>`)}</button>`; })}`
-      : html`${esperas()}<div class="vazio">${icone('moeda', 150)}<h2>Nenhum cartão para raspar</h2><p>Peça na banca. Assim que o gerente liberar, ele cai aqui.</p><button class="btn" data-ir="banca">Ir para a banca</button></div>`; },
-  premios: () => { const g = E.cartoes.filter(c => c.premio), a = g.filter(c => !c.entregue), e = g.filter(c => c.entregue), sem = E.sem_premio, tr = ganhos();
-    if (!g.length && !sem && !tr.length) return html`<div class="vazio">${icone('coroa', 150)}<h2>Seus prêmios ficam aqui</h2><p>Raspe um cartão e ache três símbolos iguais.</p></div>`;
+  banca: () => html`${esperas()}${emCartaz().map(bilheteTorneio)}${E.bingos.map(bingo.bilhete)}${E.jogos.length ? E.jogos.map(j => { const p = maior(j), fim = j.livres <= 0; return html`<button class="oferta ${fim ? 'esgotou' : ''}" data-ac="ver" data-id="${j.id}">${cartela(j, html`<div class="rodape"><span class="preco">${real(j.preco)}</span><span>${fim ? 'Esgotou' : p ? html`Vale até <b>${p.nome}</b>` : 'Boa sorte'}</span></div>`)}</button>`; })
+    : emCartaz().length + E.bingos.length ? '' : html`<div class="vazio">${icone('presente', 150)}<h2>A banca está vazia</h2><p>Quando o gerente puser uma cartela à venda, ela aparece aqui na hora.</p></div>`}`,
+  cartoes: () => { const f = fechados(), g = {}; f.forEach(c => (g[c.jogo] ||= []).push(c)); const ts = E.torneios.filter(t => t.ficha), bs = bingo.meusBingos(E);
+    return f.length || ts.length || bs.length ? html`<h1>${bs.length ? 'Toque para jogar' : 'Toque para raspar'}</h1>${ts.map(bilheteTorneio)}${bs}${Object.entries(g).map(([j, cs]) => { const J = E.todos_jogos[j]; return html`<button class="oferta pilha n${Math.min(cs.length, 3)}" data-ac="raspar" data-id="${cs[0].id}">${cartela(J, html`<div class="rodape"><span class="preco">${plural(cs.length, 'cartão', 'cartões')}</span><span>${cs[0].estado === 'aberto' ? 'Continuar raspando' : 'Raspar agora'}</span></div>`)}</button>`; })}`
+      : html`${esperas()}<div class="vazio">${icone('moeda', 150)}<h2>Nada para jogar agora</h2><p>Peça na banca. Assim que o gerente liberar, seus cartões e cartelas caem aqui.</p><button class="btn" data-ir="banca">Ir para a banca</button></div>`; },
+  premios: () => { const g = E.cartoes.filter(c => c.premio), a = g.filter(c => !c.entregue), e = g.filter(c => c.entregue), sem = E.sem_premio, tr = ganhos(), ba = E.ganhos.filter(x => !x.entregue), be = E.ganhos.filter(x => x.entregue);
+    if (!g.length && !sem && !tr.length && !E.ganhos.length) return html`<div class="vazio">${icone('coroa', 150)}<h2>Seus prêmios ficam aqui</h2><p>Ache três símbolos iguais na raspadinha ou bata no bingo.</p></div>`;
     const l = c => html`<div class="linha premio ${c.entregue ? 'feito' : ''}">${icone(c.premio.icone, 56)}<div><b>${c.premio.nome}</b><small>${E.todos_jogos[c.jogo].nome}, cartão nº ${String(c.id).padStart(5, '0')}</small><small>${c.entregue ? 'Entregue ' + quando(c.entregue) : 'Ganho ' + quando(c.raspado)}</small></div></div>`;
     const lt = t => html`<div class="linha premio ${t.entregue ? 'feito' : ''}">${icone(t.icone, 56)}<div><b>${t.premio}</b><small>${t.nome}, 1º de ${t.total}</small><small>${t.entregue ? 'Entregue ' + quando(t.entregue) : 'Ganho ' + quando(t.fim)}</small></div></div>`, ta = tr.filter(t => !t.entregue), te = tr.filter(t => t.entregue);
-    return html`${a.length + ta.length ? html`<h1>Para receber</h1><p class="nota">Mostre esta tela ao gerente para retirar.</p>${ta.map(lt)}${a.map(l)}` : html`<h1>Prêmios</h1>`}${e.length + te.length ? html`<h2>Já recebidos</h2>${te.map(lt)}${e.map(l)}` : ''}${sem ? html`<p class="nota">${plural(sem, 'cartão raspado sem prêmio', 'cartões raspados sem prêmio')}.</p>` : ''}`; },
+    return html`${a.length + ta.length + ba.length ? html`<h1>Para receber</h1><p class="nota">Mostre esta tela ao gerente para retirar.</p>${ba.map(x => bingo.linhaGanho(x))}${ta.map(lt)}${a.map(l)}` : html`<h1>Prêmios</h1>`}${e.length + te.length + be.length ? html`<h2>Já recebidos</h2>${be.map(x => bingo.linhaGanho(x))}${te.map(lt)}${e.map(l)}` : ''}${sem ? html`<p class="nota">${plural(sem, 'cartão raspado sem prêmio', 'cartões raspados sem prêmio')}.</p>` : ''}`; },
   conta: () => html`<h1>${E.eu.nome}</h1><p class="nota">Usuário: ${E.eu.login}</p>
     ${E.contas.length ? html`<h2>Suas contas</h2>${E.contas.map(c => { const devo = c.de === E.eu.id, ger = !(devo ? c.para : c.de); return html`<div class="linha fina"><div><b>${devo ? c.pago ? 'Você pagou' : 'Você deve' : c.pago ? 'Você recebeu' : 'Você recebe'} ${ger ? devo ? 'ao gerente' : 'do gerente' : `${devo ? 'para' : 'de'} ${devo ? c.para_nome : c.de_nome}`}</b><small>${c.motivo}</small></div><span class="selo ${c.pago ? 'liberado' : devo ? 'recusado' : 'pendente'}">${valor(c.valor)}</span></div>`; })}<h2>Este celular</h2>` : ''}${sons()}${instalado ? '' : html`<button class="linha acao" data-ac="instalar">${traco('baixar')}<div><b>Instalar no celular</b><small>Abre em tela cheia, com ícone próprio</small></div></button>`}
     <button class="linha acao" data-ac="senha">${traco('ajuste')}<div><b>Trocar senha</b></div></button><button class="linha acao" data-ac="sair">${traco('sair')}<div><b>Sair da conta</b></div></button>
@@ -274,7 +299,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 /* ---------- toques ---------- */
 const acoes = {
   recarregar: () => carregar(), outro_link: () => telaLink(), sou_gerente: () => entrada(), som: () => { som.mudar('som', !som.pref.som); botaoSom(); som.tocar('toque'); if (aba === 'conta' || aba === 'ajustes') desenhar(); }, instalar: pedirInstalacao,
-  ver: b => comprar(+b.dataset.id), raspar: b => jogar(+b.dataset.id), raspar_ficha: b => jogarFicha(+b.dataset.id), ver_torneio: b => verTorneio(+b.dataset.id), senha: () => trocarSenha('senha', 6),
+  ver: b => comprar(+b.dataset.id), ver_bingo: b => bingo.comprar(+b.dataset.id), abrir_bingo: b => bingo.abrir(+b.dataset.id), raspar: b => jogar(+b.dataset.id), raspar_ficha: b => jogarFicha(+b.dataset.id), ver_torneio: b => verTorneio(+b.dataset.id), senha: () => trocarSenha('senha', 6),
   cancelar: async b => { if (await perguntar('Cancelar o pedido?', 'O gerente deixa de ver este pedido.', 'Cancelar pedido', true) && await fazer('cancelar', {id: +b.dataset.id})) carregar(); },
   sair: async () => { if (await perguntar('Sair da conta?', E.papel === 'gerente' ? 'Você vai precisar da senha para voltar.' : 'Seus cartões e prêmios continuam guardados.', 'Sair')) { saindo = true; if (await fazer('sair', {})) carregar(); else saindo = false; } }
 };

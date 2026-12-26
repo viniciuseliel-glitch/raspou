@@ -1,7 +1,8 @@
-/** Todos os sons são sintetizados na hora: nada para baixar, resposta imediata ao dedo. */
-let c, geral, efeitos, sala, musica, chiado, rasp, tempoMusica, passo = 0, proximo = 0;
+/** Os sons são sintetizados na hora: nada para baixar, resposta imediata ao dedo. Só a voz do bingo é gravada. */
+let c, voz, geral, efeitos, sala, musica, chiado, rasp, tempoMusica, passo = 0, proximo = 0;
 const ler = k => { try { return localStorage.getItem(k) !== '0'; } catch { return true; } };
-export const pref = {som: ler('som'), musica: ler('musica')};
+const escolha = k => { try { const v = localStorage.getItem(k); return v === null ? null : v === '1'; } catch { return null; } };
+export const pref = {som: ler('som'), musica: ler('musica'), voz: escolha('voz')};
 const nota = m => 440 * 2 ** ((m - 69) / 12);
 
 function ligar() {
@@ -9,7 +10,7 @@ function ligar() {
   c = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
   const lim = c.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = .003; lim.release.value = .18;
   geral = c.createGain(); geral.gain.value = pref.som ? .85 : 0; geral.connect(lim).connect(c.destination);
-  efeitos = c.createGain(); efeitos.connect(geral);
+  efeitos = c.createGain(); efeitos.connect(geral); voz = c.createGain(); voz.gain.value = 1.3; voz.connect(geral);
   // sala: eco curto e claro, feito de ruído que se apaga
   const n = c.sampleRate * 1.7 | 0, ir = c.createBuffer(2, n, c.sampleRate);
   for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let y = 0; for (let i = 0; i < n; i++) { const t = i / n; y += ((Math.random() * 2 - 1) - y) * (1 - t * .8); d[i] = y * (1 - t) ** 3.2; } }
@@ -25,10 +26,10 @@ function ligar() {
   rasp = {g: g.gain, corpo: corpo.frequency, lfo: lfo.frequency};
 }
 export function acordar() { try { ligar(); if (c.state !== 'running' && !document.hidden) c.resume(); if (pref.musica && !tempoMusica) tocarMusica(); } catch { /* aparelho sem áudio */ } }
-document.addEventListener('visibilitychange', () => { if (c) document.hidden ? c.suspend() : c.resume(); });
+document.addEventListener('visibilitychange', () => { if (c) document.hidden && !mantido ? c.suspend() : c.resume(); }); // o painel do bingo continua falando com a janela atrás de outra
 export function mudar(qual, v) {
   pref[qual] = v; try { localStorage.setItem(qual, v ? '1' : '0'); } catch { /* sem armazenamento */ }
-  acordar(); if (!c) return;
+  acordar(); if (!c || qual === 'voz') return;
   if (qual === 'som') geral.gain.setTargetAtTime(v ? .85 : 0, c.currentTime, .03);
   else { musica.gain.setTargetAtTime(v ? .2 : 0, c.currentTime, .2); if (!v) { clearInterval(tempoMusica); tempoMusica = 0; } }
 }
@@ -70,6 +71,9 @@ const S = {
   revela(t, n) { const m = [60, 62, 64, 67, 69, 72, 74, 76, 79][Math.min(n, 8)]; marimba(m + 7, t, .3); ruido(t, .05, .13, 'highpass', 5200); vibrar(12); },
   par(t) { sino(83, t + .05, .1, .8); sino(88, t + .13, .1, .9); vibrar([15, 40, 15]); },
   coracao(t) { osc('sine', 74, t, .2, .55, efeitos, 0, 44, .006); osc('sine', 66, t + .17, .24, .42, efeitos, 0, 40, .006); /* alto-falante de celular não toca grave: a batida também precisa de médios */ osc('triangle', 290, t, .11, .3, efeitos, .1, 170, .004); osc('triangle', 250, t + .17, .13, .22, efeitos, .1, 150, .004); ruido(t, .05, .16, 'bandpass', 520); ruido(t + .17, .05, .11, 'bandpass', 460); vibrar(18); },
+  chocalho(t) { for (let i = 0; i < 30; i++) { const u = t + i * .027 + Math.random() * .02, v = .05 + Math.random() * .08; osc('sine', 900 + Math.random() * 1700, u, .035, v, efeitos, .12, 0, .001); ruido(u, .02, v, 'bandpass', 2400 + Math.random() * 1500); } ruido(t, .85, .1, 'bandpass', 500, 900); },
+  bola(t) { osc('sine', 300, t, .12, .42, efeitos, .2, 900, .003); sino(84, t + .06, .13, .9); vibrar(20); },
+  carimbo(t) { osc('sine', 190, t, .1, .42, efeitos, 0, 80, .002); osc('triangle', 420, t, .05, .16, efeitos, 0, 260, .001); ruido(t, .04, .3, 'bandpass', 1400); vibrar(15); },
   nada(t) { marimba(67, t, .24); marimba(64, t + .17, .22); marimba(60, t + .36, .24); },
   conta(t) { osc('square', 2100, t, .03, .06); sino(88, t + .02, .16, .7); osc('sine', 3150, t, .12, .18, efeitos, .4); },
   vitoria(t) {
@@ -94,6 +98,41 @@ export function raspagem(forca) {
   if (!c || !rasp) return; const t = c.currentTime;
   rasp.g.setTargetAtTime(forca ? .1 + forca * .34 : 0, t, forca ? .012 : .045);
   if (forca) { rasp.corpo.setTargetAtTime(1000 + forca * 1900, t, .03); rasp.lfo.setTargetAtTime(20 + forca * 38, t, .03); }
+}
+/* ---------- voz do bingo: uma fala de cada vez; se atrasar muito, a nova corta a velha ---------- */
+const falas = {}; let ditas_ = 0, atual = null, fimVoz = 0, geracao = 0, fila = Promise.resolve(), mantido = null;
+const fala = n => falas[n] ||= fetch(`voz/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).catch(() => { delete falas[n]; return null; });
+export const vozLigada = padrao => pref.voz ?? padrao;
+/** Baixa antes as falas que ainda podem ser usadas, de cinco em cinco. */
+export async function preparar(sairam = []) {
+  const g = geracao, l = ['cantos', 'linha', 'cheia', 'empate', ...Array.from({length: 75}, (_, i) => i + 1).filter(n => !sairam.includes(n)).map(n => String(n).padStart(2, '0'))];
+  while (l.length && g === geracao) await Promise.all(l.splice(0, 5).map(fala));
+}
+export function falar(nome) {
+  const g = geracao; fila = fila.then(async () => {
+    if (!pronto() || g !== geracao) return; const b = await Promise.race([fala(nome), new Promise(r => setTimeout(r, 2500))]); if (!b) return;
+    const a = await c.decodeAudioData(b.slice(0)); if (!pronto() || g !== geracao) return; let t = c.currentTime + .01;
+    if (fimVoz > t) { if (fimVoz - t > 2) atual?.stop(t); else t = fimVoz + .05; }
+    atual = c.createBufferSource(); atual.buffer = a; atual.connect(voz); atual.start(t); fimVoz = t + a.duration; ditas_++;
+    efeitos.gain.cancelScheduledValues(t); efeitos.gain.setTargetAtTime(.45, t, .03); efeitos.gain.setTargetAtTime(1, fimVoz, .1);
+  }).catch(() => 0);
+}
+/** Quantas falas já tocaram neste aparelho (os testes conferem por aqui). */
+export const ditas = () => ditas_;
+/** Nome de quem bateu: não dá para gravar antes, então usa a voz do próprio aparelho, se ele tiver uma em português. */
+export function dizer(texto) {
+  const g = geracao; fila.then(() => setTimeout(() => {
+    const v = window.speechSynthesis?.getVoices().filter(x => /^pt[-_]BR/i.test(x.lang)); if (!v?.length || g !== geracao || !pronto()) return;
+    const u = new SpeechSynthesisUtterance(texto); u.lang = 'pt-BR'; u.voice = v.find(x => /natural|francisca/i.test(x.name)) || v[0]; speechSynthesis.speak(u);
+  }, c ? Math.max(0, fimVoz - c.currentTime) * 1000 + 150 : 0));
+}
+export function calar() { geracao++; window.speechSynthesis?.cancel(); try { atual?.stop(); } catch { /* já parou */ } atual = null; fimVoz = 0; if (c) { efeitos.gain.cancelScheduledValues(0); efeitos.gain.setTargetAtTime(1, c.currentTime, .05); } }
+/** Um chiado que ninguém ouve mantém a caixa Bluetooth acordada: dormindo, ela come o começo de cada fala. */
+export function manter(sim) {
+  try {
+    if (!sim) { mantido?.stop(); mantido = null; return; } if (mantido) return; ligar();
+    const g = c.createGain(); g.gain.value = .0004; mantido = c.createBufferSource(); mantido.buffer = chiado; mantido.loop = true; mantido.connect(g).connect(c.destination); mantido.start();
+  } catch { mantido = null; }
 }
 /** Abaixa a música para o suspense e a comemoração. */
 export function abaixar(sim) { if (c && pref.musica) musica.gain.setTargetAtTime(sim ? .05 : .2, c.currentTime, .4); }
